@@ -1,0 +1,29 @@
+#ifndef WATER_COLOR_TYPES_INCLUDED
+#define WATER_COLOR_TYPES_INCLUDED
+
+// 水面颜色求值所需的材质与光照参数
+struct WaterColorParameters
+{
+    half4 baseColor;
+
+    float3 lightDirectionWS;
+    half3 lightColor;
+    half3 ambientColor;
+
+    float waterF0;
+
+    half3 specularColor;
+    float specularStrength;
+    float shininess;
+};
+
+// 最终颜色，以及调试需要的中间结果
+struct WaterColorResult
+{
+    half4 finalColor;
+    half3 environmentColor;
+    half3 specularColor;
+    float fresnel;
+};
+
+#endif
