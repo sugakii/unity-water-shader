@@ -13,6 +13,12 @@ float3 CalculateWaterSpecular(
     float shininess
 )
 {
+    // 先判断光线方向和摄像机方向是否正确
+    if(dot(lightDirWS, normalWS) < 0 || dot(viewDirWS, normalWS) < 0)
+    {
+        return 0;
+    }
+
     // 计算反射方向，lightDirWS 从水面指向光源，但我们计算反射光时需要取反
     float3 reflectDirWS = CalculateReflection(lightDirWS, normalWS);
 

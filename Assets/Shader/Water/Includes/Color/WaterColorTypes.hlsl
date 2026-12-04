@@ -15,6 +15,10 @@ struct WaterColorParameters
     half3 specularColor;
     float specularStrength;
     float shininess;
+
+    // 环境反射参数
+    float environmentPerceptualRoughness;
+    float environmentOcclusion;
 };
 
 // 最终颜色，以及调试需要的中间结果
@@ -22,7 +26,7 @@ struct WaterColorResult
 {
     half4 finalColor;
     half3 environmentColor;
-    half3 specularColor;
+    half3 specularContribution;
     float fresnel;
 };
 

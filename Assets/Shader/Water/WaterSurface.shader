@@ -5,7 +5,6 @@ Shader "Custom/FirstShader"
         // 水面基础外观
         [Header(Surface Appearance)]
         _BaseColor ("Base Color", Color) = (0.016, 0.122, 0.2, 1)
-        [MainTexture] _BaseMap("Base Map", 2D) = "white" {}
 
         // 基础光照
         [Header(Lighting)]
@@ -34,6 +33,10 @@ Shader "Custom/FirstShader"
         _SlopeDebugScale("Slope Debug Scale", Float) = 2
 
         // 反射与镜面高光
+        [Header(Environment Reflection)]
+        _EnvironmentPerceptualRoughness("Environment Perceptual Roughness", Range(0, 1)) = 0
+        _EnvironmentOcclusion("Environment Occlusion", Range(0, 1)) = 1
+
         [Header(Fresnel)]
         _WaterF0("Water F0", Float) = 0.020373
 
@@ -69,13 +72,6 @@ Shader "Custom/FirstShader"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-            // 波浪模拟常量
-            static const float GRAVITY = 9.81;
-
-            // 波浪采样配置
-            #define WAVE_GRID_RADIUS 4
-            #define WAVE_COUNT ((2 * WAVE_GRID_RADIUS + 1) * (2 * WAVE_GRID_RADIUS + 1) - 1)
-
             // 功能总入口
             #include "Includes/WaterWaves.hlsl"
             #include "Includes/WaterColor.hlsl"
@@ -86,20 +82,17 @@ Shader "Custom/FirstShader"
             struct Attributes
             {
                 float4 positionOS : POSITION;
-                float2 uv : TEXCOORD0;
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float2 uv : TEXCOORD0;
                 float3 normalOS : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
             };
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
-                float4 _BaseMap_ST;
 
                 float4 _LightDirection;
                 float4 _LightColor;
@@ -119,6 +112,9 @@ Shader "Custom/FirstShader"
 
                 float _WaterF0;
 
+                float _EnvironmentPerceptualRoughness;
+                float _EnvironmentOcclusion;
+
                 float4 _SpecularColor;
                 float _SpecularStrength;
                 float _Shininess;
@@ -130,24 +126,20 @@ Shader "Custom/FirstShader"
 
                 float3 positionOS = IN.positionOS.xyz;
 
-                // 根据提供的参数组装波谱输入
-                SpectrumParameters spectrum;
-                spectrum.waveVector = float2(0, 0);
-                spectrum.windDirection = _WindDirection.xy;
-                spectrum.windSpeed = _WindSpeed;
-                spectrum.spectrumStrength = _SpectrumStrength;
-
-                SpectrumGridParameters grid;
-                grid.deltaKx = _GridDeltaX;
-                grid.deltaKz = _GridDeltaZ;
+                // 根据材质参数组装整个波浪系统的输入
+                WaterWaveParameters parameters;
+                parameters.windDirection = _WindDirection.xy;
+                parameters.windSpeed = _WindSpeed;
+                parameters.spectrumStrength = _SpectrumStrength;
+                parameters.deltaKx = _GridDeltaX;
+                parameters.deltaKz = _GridDeltaZ;
+                parameters.randomSeed = _RandomSeed;
 
                 // 计算当前顶点的总高度和总坡度
                 WaveResult waves = EvaluateWaterWaves(
                     positionOS.xz,
                     _Time.y,
-                    spectrum,
-                    grid,
-                    _RandomSeed
+                    parameters
                 );
 
                 positionOS.y += waves.height;
@@ -156,7 +148,6 @@ Shader "Custom/FirstShader"
 
                 OUT.positionWS = TransformObjectToWorld(positionOS);
                 OUT.positionCS = TransformObjectToHClip(positionOS);
-                OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
                 OUT.normalOS = normalOS;
 
                 return OUT;
@@ -187,6 +178,9 @@ Shader "Custom/FirstShader"
                 parameters.specularStrength = _SpecularStrength;
                 parameters.shininess = _Shininess;
 
+                parameters.environmentPerceptualRoughness = _EnvironmentPerceptualRoughness;
+                parameters.environmentOcclusion = _EnvironmentOcclusion;
+
                 // 统一计算水面颜色
                 WaterColorResult result = EvaluateWaterColor(
                     normalWS,
@@ -199,7 +193,7 @@ Shader "Custom/FirstShader"
                 // Mode 5: 镜面高光可视化
                 if(_DebugView > 4.5)
                 {
-                    return half4(result.specularColor, 1);
+                    return half4(result.specularContribution, 1);
                 }
 
                 // Mode 4: 环境反射光可视化

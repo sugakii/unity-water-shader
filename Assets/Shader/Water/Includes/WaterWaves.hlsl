@@ -5,20 +5,20 @@
 #include "Shape/WaterWaveMath.hlsl"
 #include "Shape/WaterSpectrum.hlsl"
 #include "Shape/WaterRandom.hlsl"
+#include "Shape/WaterShapeConfig.hlsl"
 
 WaveResult EvaluateWaterWaves(
     float2 positionOS,
     float time,
-    SpectrumParameters spectrum,
-    SpectrumGridParameters grid,
-    float randomSeed
+    WaterWaveParameters parameters
 )
 {
     WaveParameters waves[WAVE_COUNT];
     int count = 0;
 
-    grid.deltaKx = max(grid.deltaKx, 1e-6);
-    grid.deltaKz = max(grid.deltaKz, 1e-6);
+    SpectrumGridParameters grid;
+    grid.deltaKx = max(parameters.deltaKx, 1e-6);
+    grid.deltaKz = max(parameters.deltaKz, 1e-6);
 
     // 根据波数网格生成各组波浪
     for (int gridX = -WAVE_GRID_RADIUS; gridX <= WAVE_GRID_RADIUS; gridX++)
@@ -38,7 +38,11 @@ WaveResult EvaluateWaterWaves(
             if (k <= 1e-6)
                 continue;
 
+            SpectrumParameters spectrum;
             spectrum.waveVector = waveVector;
+            spectrum.windDirection = parameters.windDirection;
+            spectrum.windSpeed = parameters.windSpeed;
+            spectrum.spectrumStrength = parameters.spectrumStrength;
 
             WaveParameters wave;
             wave.amplitude = CalculateWaveAmplitude(spectrum, grid);
@@ -46,7 +50,7 @@ WaveResult EvaluateWaterWaves(
             wave.direction = waveVector / k;
             wave.phaseOffset = GenerateRandomPhase(
                 float2(gridX, gridZ),
-                randomSeed
+                parameters.randomSeed
             );
 
             waves[count] = wave;

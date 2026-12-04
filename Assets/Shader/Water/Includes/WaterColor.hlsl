@@ -30,7 +30,9 @@ WaterColorResult EvaluateWaterColor(
         normalWS,
         viewDirWS,
         positionWS,
-        screenUV
+        screenUV,
+        parameters.environmentPerceptualRoughness,
+        parameters.environmentOcclusion
     );
 
     // Fresnel 反射比例
@@ -41,7 +43,7 @@ WaterColorResult EvaluateWaterColor(
     ));
 
     // 光源产生的镜面高光
-    result.specularColor = CalculateWaterSpecular(
+    result.specularContribution = CalculateWaterSpecular(
         normalWS,
         lightDirWS,
         viewDirWS,
@@ -58,7 +60,7 @@ WaterColorResult EvaluateWaterColor(
         result.fresnel
     );
 
-    finalColor += result.specularColor;
+    finalColor += result.specularContribution;
 
     result.finalColor = half4(finalColor, parameters.baseColor.a);
 

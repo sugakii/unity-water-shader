@@ -1,6 +1,8 @@
 #ifndef WATER_WAVE_MATH_INCLUDED
 #define WATER_WAVE_MATH_INCLUDED
 
+#include "WaterShapeConfig.hlsl"
+
 WaveResult CalculateWave(float2 position, WaveParameters wave, float time)
 {
     // s = (x, z) · (dx, dz) = xdx + zdz

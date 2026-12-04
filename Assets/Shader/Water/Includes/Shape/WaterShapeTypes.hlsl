@@ -1,6 +1,17 @@
 #ifndef WATER_SHAPE_TYPES_INCLUDED
 #define WATER_SHAPE_TYPES_INCLUDED
 
+// 整个水面波浪系统的输入配置
+struct WaterWaveParameters
+{
+    float2 windDirection;
+    float windSpeed;
+    float spectrumStrength;
+    float deltaKx;
+    float deltaKz;
+    float randomSeed;
+};
+
 // 单个波浪求值所需的基本参数
 struct WaveParameters
 {

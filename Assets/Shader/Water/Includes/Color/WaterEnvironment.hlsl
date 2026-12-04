@@ -10,7 +10,9 @@ half3 CalculateWaterEnvironment(
     float3 normalWS,
     float3 viewDirWS,
     float3 positionWS,
-    float2 screenUV
+    float2 screenUV,
+    float environmentPerceptualRoughness,
+    float environmentOcclusion
 )
 {
     // viewDirWS 从水面指向摄像机
@@ -20,8 +22,8 @@ half3 CalculateWaterEnvironment(
     half3 environmentColor = GlossyEnvironmentReflection(
         reflectDirWS,
         positionWS,
-        0.0h,
-        1.0h,
+        saturate(environmentPerceptualRoughness),
+        saturate(environmentOcclusion),
         screenUV
     );
 
