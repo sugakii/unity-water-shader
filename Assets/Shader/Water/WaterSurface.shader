@@ -8,8 +8,6 @@ Shader "Custom/FirstShader"
 
         // 基础光照
         [Header(Lighting)]
-        _LightDirection("Light Direction", Vector) = (0.5, 1, 0.5, 0)
-        _LightColor("Light Color", Color) = (1, 1, 1, 1)
         _AmbientColor("Ambient Color", Color) = (0.08, 0.12, 0.18, 1)  // 环境光
 
         // 波浪频谱生成
@@ -44,6 +42,9 @@ Shader "Custom/FirstShader"
         _SpecularColor("Specular Color", Color) = (1, 1, 1, 1)
         _SpecularStrength("Specular Strength", Range(0, 2)) = 1
         _Shininess("Shininess", Range(1, 256)) = 64
+
+        [Enum(Phong, 0, BlinnPhong, 1)]
+        _SpecularModel("Specular Model", Float) = 0
     }
 
     SubShader
@@ -70,6 +71,7 @@ Shader "Custom/FirstShader"
             #pragma fragment frag
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             // 功能总入口
             #include "Includes/WaterWaves.hlsl"
@@ -90,8 +92,6 @@ Shader "Custom/FirstShader"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
 
-                float4 _LightDirection;
-                float4 _LightColor;
                 float4 _AmbientColor;
 
                 float4 _WindDirection;
@@ -114,6 +114,8 @@ Shader "Custom/FirstShader"
                 float4 _SpecularColor;
                 float _SpecularStrength;
                 float _Shininess;
+
+                float _SpecularModel;
             CBUFFER_END
 
             Varyings vert(Attributes IN)
@@ -160,12 +162,17 @@ Shader "Custom/FirstShader"
                 // 将裁剪空间坐标转换成屏幕二维平面的坐标
                 float2 screenUV = GetNormalizedScreenSpaceUV(IN.positionCS);
 
+                // 获取主光源
+                Light mainLight = GetMainLight();
+                float3 lightDirectionWS = mainLight.direction.xyz;
+                float3 lightColor = mainLight.color.rgb;
+
                 // 从材质参数组装颜色输入
                 WaterColorParameters parameters;
                 parameters.baseColor = _BaseColor;
 
-                parameters.lightDirectionWS = _LightDirection.xyz;
-                parameters.lightColor = _LightColor.rgb;
+                parameters.lightDirectionWS = lightDirectionWS;
+                parameters.lightColor = lightColor;
                 parameters.ambientColor = _AmbientColor.rgb;
 
                 parameters.waterF0 = _WaterF0;
@@ -183,7 +190,8 @@ Shader "Custom/FirstShader"
                     viewDirWS,
                     IN.positionWS,
                     screenUV,
-                    parameters
+                    parameters,
+                    _SpecularModel
                 );
 
                 // Mode 5: 镜面高光可视化
