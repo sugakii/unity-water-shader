@@ -184,14 +184,15 @@ Shader "Custom/FirstShader"
                 parameters.environmentPerceptualRoughness = _EnvironmentPerceptualRoughness;
                 parameters.environmentOcclusion = _EnvironmentOcclusion;
 
+                parameters.specularModel = _SpecularModel;
+
                 // 统一计算水面颜色
                 WaterColorResult result = EvaluateWaterColor(
                     normalWS,
                     viewDirWS,
                     IN.positionWS,
                     screenUV,
-                    parameters,
-                    _SpecularModel
+                    parameters
                 );
 
                 // Mode 5: 镜面高光可视化

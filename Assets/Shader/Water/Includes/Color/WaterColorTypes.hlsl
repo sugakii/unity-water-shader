@@ -19,6 +19,9 @@ struct WaterColorParameters
     // 环境反射参数
     float environmentPerceptualRoughness;
     float environmentOcclusion;
+
+    // 镜面高光模型选择
+    float specularModel;
 };
 
 // 最终颜色，以及调试需要的中间结果

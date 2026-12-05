@@ -37,9 +37,9 @@ float CalculatePhongSpecular(
     float RdotV = saturate(dot(reflectDirWS, viewDirWS));
 
     // 计算 Phong 高光强度
-    float phongStrength = specularStrength * pow(RdotV, shininess);
+    float specularIntensity = specularStrength * pow(RdotV, shininess);
 
-    return phongStrength;
+    return specularIntensity;
 }
 
 // 计算 Blinn-Phong 镜面高光
@@ -61,16 +61,26 @@ float CalculateBlinnPhongSpecular(
     }
 
     // 计算半程向量
-    float halfVectorLength = length(lightDirWS + viewDirWS);
-    float3 halfVectorWS = (lightDirWS + viewDirWS) / halfVectorLength;
+    float3 halfVector = lightDirWS + viewDirWS;
+
+    // 检查半程向量的长度
+    float halfVectorLengthSq = dot(halfVector, halfVector);
+
+    if(halfVectorLengthSq < 1e-8)
+    {
+        return 0;
+    }
+
+    // 安全归一化
+    float3 halfVectorWS = normalize(halfVector);
 
     // 计算半程向量与法线的点积
     float NdotH = saturate(dot(halfVectorWS, normalWS));
 
     // 计算 Blinn-Phong 高光强度
-    float blinnPhongStrength = specularStrength * pow(NdotH, shininess);
+    float blinnspecularIntensity = specularStrength * pow(NdotH, shininess);
     
-    return blinnPhongStrength;
+    return blinnspecularIntensity;
 }
 
 // 统一调度镜面高光模型，返回最终 RGB 镜面高光贡献
@@ -85,11 +95,11 @@ float3 CalculateWaterSpecular(
     float specularModel
 )
 {   
-    float phongStrength;
+    float specularIntensity = 0;
     switch(specularModel)
     {
         case SPECULAR_MODEL_PHONG:
-            phongStrength = CalculatePhongSpecular(
+            specularIntensity = CalculatePhongSpecular(
                 normalWS,
                 lightDirWS,
                 viewDirWS,
@@ -98,7 +108,7 @@ float3 CalculateWaterSpecular(
             );
             break;
         case SPECULAR_MODEL_BLINN_PHONG:
-            phongStrength = CalculateBlinnPhongSpecular(
+            specularIntensity = CalculateBlinnPhongSpecular(
                 normalWS,
                 lightDirWS,
                 viewDirWS,
@@ -106,9 +116,11 @@ float3 CalculateWaterSpecular(
                 shininess
             );
             break;
+        default :
+            break;
     }
 
-    return lightColor * specularColor * phongStrength;
+    return lightColor * specularColor * specularIntensity;
 }
 
 #endif

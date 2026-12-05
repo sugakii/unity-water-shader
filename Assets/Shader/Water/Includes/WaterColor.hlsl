@@ -11,8 +11,7 @@ WaterColorResult EvaluateWaterColor(
     float3 viewDirWS,
     float3 positionWS,
     float2 screenUV,
-    WaterColorParameters parameters,
-    float specularModel
+    WaterColorParameters parameters
 )
 {
     WaterColorResult result;
@@ -52,7 +51,7 @@ WaterColorResult EvaluateWaterColor(
         parameters.specularColor,
         parameters.specularStrength,
         parameters.shininess,
-        specularModel
+        parameters.specularModel
     );
 
     // 混合水体与环境，再叠加高光

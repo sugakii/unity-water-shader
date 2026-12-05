@@ -2,6 +2,7 @@
 #define WATER_SPECTRUM_INCLUDED
 
 #include "WaterShapeConfig.hlsl"
+#include "WaterShapeTypes.hlsl"
 
 float CalculatePhillipsSpectrum(SpectrumParameters spectrum)
 {

@@ -2,6 +2,7 @@
 #define WATER_WAVE_MATH_INCLUDED
 
 #include "WaterShapeConfig.hlsl"
+#include "WaterShapeTypes.hlsl"
 
 WaveResult CalculateWave(float2 position, WaveParameters wave, float time)
 {
