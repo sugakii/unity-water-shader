@@ -38,7 +38,7 @@ Shader "Custom/FirstShader"
         _EnvironmentOcclusion("Environment Occlusion", Range(0, 1)) = 1
 
         [Header(Fresnel)]
-        _WaterF0("Water F0", Float) = 0.020373
+        _WaterF0("Water F0", Range(0, 1)) = 0.020373
 
         [Header(Specular)]
         _SpecularColor("Specular Color", Color) = (1, 1, 1, 1)
@@ -70,14 +70,10 @@ Shader "Custom/FirstShader"
             #pragma fragment frag
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             // 功能总入口
             #include "Includes/WaterWaves.hlsl"
             #include "Includes/WaterColor.hlsl"
-
-            TEXTURE2D(_BaseMap);
-            SAMPLER(sampler_BaseMap);
 
             struct Attributes
             {

@@ -1,11 +1,11 @@
 #ifndef WATER_WAVES_INCLUDED
 #define WATER_WAVES_INCLUDED
 
+#include "Shape/WaterShapeConfig.hlsl"
 #include "Shape/WaterShapeTypes.hlsl"
 #include "Shape/WaterWaveMath.hlsl"
 #include "Shape/WaterSpectrum.hlsl"
 #include "Shape/WaterRandom.hlsl"
-#include "Shape/WaterShapeConfig.hlsl"
 
 WaveResult EvaluateWaterWaves(
     float2 positionOS,

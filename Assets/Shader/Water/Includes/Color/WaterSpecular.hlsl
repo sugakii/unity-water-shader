@@ -14,7 +14,7 @@ float3 CalculateWaterSpecular(
 )
 {
     // 先判断光线方向和摄像机方向是否正确
-    if(dot(lightDirWS, normalWS) < 0 || dot(viewDirWS, normalWS) < 0)
+    if(dot(lightDirWS, normalWS) <= 0 || dot(viewDirWS, normalWS) <= 0)
     {
         return 0;
     }
