@@ -7,9 +7,31 @@
 #define SPECULAR_MODEL_BLINN_PHONG 1
 
 // 判断向量方向是否位于水面上方
-bool IsValidSpeculatGeometry(float3 surfaceToSourceDirWS, float3 normalWS)
+bool IsValidSpecularGeometry(float3 surfaceToSourceDirWS, float3 normalWS)
 {
     return dot(surfaceToSourceDirWS, normalWS) > 0;
+}
+
+// 计算半程向量
+float3 CalculateHalfVector(
+    float3 lightDirWS,
+    float3 viewDirWS
+)
+{
+    float3 halfVector = lightDirWS + viewDirWS;
+
+    // 检查半程向量的长度
+    float halfVectorLengthSq = dot(halfVector, halfVector);
+
+    if(halfVectorLengthSq < 1e-8)
+    {
+        return 0;
+    }
+
+    // 安全归一化
+    float3 halfVectorWS = normalize(halfVector);
+
+    return halfVectorWS;
 }
 
 // 计算 Phong 镜面高光
@@ -23,8 +45,8 @@ float CalculatePhongSpecular(
 {
     // 先判断光线方向和摄像机方向是否正确
     if(
-        !IsValidSpeculatGeometry(lightDirWS, normalWS)
-        || !IsValidSpeculatGeometry(viewDirWS, normalWS)
+        !IsValidSpecularGeometry(lightDirWS, normalWS)
+        || !IsValidSpecularGeometry(viewDirWS, normalWS)
     )
     {
         return 0;
@@ -53,26 +75,14 @@ float CalculateBlinnPhongSpecular(
 {
     // 先判断光线方向和摄像机方向是否正确
     if(
-        !IsValidSpeculatGeometry(lightDirWS, normalWS)
-        || !IsValidSpeculatGeometry(viewDirWS, normalWS)
+        !IsValidSpecularGeometry(lightDirWS, normalWS)
+        || !IsValidSpecularGeometry(viewDirWS, normalWS)
     )
     {
         return 0;
     }
 
-    // 计算半程向量
-    float3 halfVector = lightDirWS + viewDirWS;
-
-    // 检查半程向量的长度
-    float halfVectorLengthSq = dot(halfVector, halfVector);
-
-    if(halfVectorLengthSq < 1e-8)
-    {
-        return 0;
-    }
-
-    // 安全归一化
-    float3 halfVectorWS = normalize(halfVector);
+    float3 halfVectorWS = CalculateHalfVector(lightDirWS, viewDirWS);
 
     // 计算半程向量与法线的点积
     float NdotH = saturate(dot(halfVectorWS, normalWS));
@@ -92,7 +102,7 @@ float3 CalculateWaterSpecular(
     float3 specularColor,
     float specularStrength,
     float shininess,
-    float specularModel
+    int specularModel
 )
 {   
     float specularIntensity = 0;

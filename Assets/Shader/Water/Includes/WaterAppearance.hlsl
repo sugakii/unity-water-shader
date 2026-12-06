@@ -1,12 +1,13 @@
 #ifndef WATER_COLOR_INCLUDED
 #define WATER_COLOR_INCLUDED
 
-#include "Color/WaterColorTypes.hlsl"
-#include "Color/WaterEnvironment.hlsl"
-#include "Color/WaterFresnel.hlsl"
-#include "Color/WaterSpecular.hlsl"
+#include "Appearance/WaterColorTypes.hlsl"
+#include "Appearance/WaterEnvironment.hlsl"
+#include "Appearance/WaterFresnel.hlsl"
+#include "Appearance/WaterSpecular.hlsl"
 
-WaterColorResult EvaluateWaterColor(
+// 水体所呈现出来的效果由水体基础颜色、环境颜色和镜面反射高光三者共同作用产生
+WaterColorResult EvaluateWaterAppearance(
     float3 normalWS,
     float3 viewDirWS,
     float3 positionWS,
@@ -36,9 +37,9 @@ WaterColorResult EvaluateWaterColor(
     );
 
     // Fresnel 反射比例
-    result.fresnel = saturate(CalculateWaterFresnel(
-        normalWS,
-        viewDirWS,
+    float NdotV = saturate(dot(normalWS, viewDirWS));
+    result.fresnel = saturate(CalculateSchlickFresnel(
+        NdotV,
         parameters.waterF0
     ));
 

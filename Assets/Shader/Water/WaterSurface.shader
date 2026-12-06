@@ -44,7 +44,7 @@ Shader "Custom/FirstShader"
         _Shininess("Shininess", Range(1, 256)) = 64
 
         [Enum(Phong, 0, BlinnPhong, 1)]
-        _SpecularModel("Specular Model", Float) = 0
+        _SpecularModel("Specular Model", int) = 0
     }
 
     SubShader
@@ -75,7 +75,7 @@ Shader "Custom/FirstShader"
 
             // 功能总入口
             #include "Includes/WaterWaves.hlsl"
-            #include "Includes/WaterColor.hlsl"
+            #include "Includes/WaterAppearance.hlsl"
 
             struct Attributes
             {
@@ -115,7 +115,7 @@ Shader "Custom/FirstShader"
                 float _SpecularStrength;
                 float _Shininess;
 
-                float _SpecularModel;
+                int _SpecularModel;
             CBUFFER_END
 
             Varyings vert(Attributes IN)
@@ -187,7 +187,7 @@ Shader "Custom/FirstShader"
                 parameters.specularModel = _SpecularModel;
 
                 // 统一计算水面颜色
-                WaterColorResult result = EvaluateWaterColor(
+                WaterColorResult result = EvaluateWaterAppearance(
                     normalWS,
                     viewDirWS,
                     IN.positionWS,

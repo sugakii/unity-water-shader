@@ -21,7 +21,7 @@ struct WaterColorParameters
     float environmentOcclusion;
 
     // 镜面高光模型选择
-    float specularModel;
+    int specularModel;
 };
 
 // 最终颜色，以及调试需要的中间结果
