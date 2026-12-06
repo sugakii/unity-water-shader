@@ -1,5 +1,5 @@
-#ifndef WATER_COLOR_INCLUDED
-#define WATER_COLOR_INCLUDED
+#ifndef WATER_APPEARANCE_INCLUDED
+#define WATER_APPEARANCE_INCLUDED
 
 #include "Appearance/WaterColorTypes.hlsl"
 #include "Appearance/WaterEnvironment.hlsl"
@@ -17,7 +17,7 @@ WaterColorResult EvaluateWaterAppearance(
 {
     WaterColorResult result;
 
-    float3 lightDirWS = normalize(parameters.lightDirectionWS);
+    float3 lightDirWS = normalize(parameters.lightDirWS);
 
     // 水体基础颜色
     float diffuse = saturate(dot(normalWS, lightDirWS));
@@ -32,7 +32,7 @@ WaterColorResult EvaluateWaterAppearance(
         viewDirWS,
         positionWS,
         screenUV,
-        parameters.environmentPerceptualRoughness,
+        parameters.perceptualRoughness,
         parameters.environmentOcclusion
     );
 
@@ -52,6 +52,8 @@ WaterColorResult EvaluateWaterAppearance(
         parameters.specularColor,
         parameters.specularStrength,
         parameters.shininess,
+        parameters.perceptualRoughness,
+        parameters.waterF0,
         parameters.specularModel
     );
 

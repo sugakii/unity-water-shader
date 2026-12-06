@@ -2,9 +2,15 @@
 #define WATER_SPECULAR_INCLUDED
 
 #include "WaterReflection.hlsl"
+#include "WaterGGX.hlsl"
+#include "WaterGGXGeometry.hlsl"
+#include "WaterFresnel.hlsl"
 
 #define SPECULAR_MODEL_PHONG 0
 #define SPECULAR_MODEL_BLINN_PHONG 1
+#define SPECULAR_MODEL_COOK_TORRANCE 2
+
+static const float WATER_BRDF_MIN_DENOMINATOR = 1e-4;
 
 // 判断向量方向是否位于水面上方
 bool IsValidSpecularGeometry(float3 surfaceToSourceDirWS, float3 normalWS)
@@ -93,6 +99,64 @@ float CalculateBlinnPhongSpecular(
     return blinnspecularIntensity;
 }
 
+// 整合 Cook-Torrance 公式，计算 BRDF
+float CalculateCookTorranceBRDF(
+    float3 normalWS,
+    float3 lightDirWS,
+    float3 viewDirWS,
+    float perceptualRoughness,
+    float F0
+)
+{
+    float3 halfVectorWS = CalculateHalfVector(lightDirWS, viewDirWS);
+    float NdotL = dot(normalWS, lightDirWS);
+    float NdotV = dot(normalWS, viewDirWS);
+    float NdotH = dot(normalWS, halfVectorWS);
+    float VdotH = dot(viewDirWS, halfVectorWS);
+
+    if(NdotL <= 0 || NdotV <= 0)
+    {
+        return 0;
+    }
+
+    NdotL = saturate(NdotL);
+    NdotV = saturate(NdotV);
+
+    float normalDistribution = CalculateGGXDistribution(NdotH, perceptualRoughness);
+    float geometry = CalculateSmithGGXGeometry(NdotL, NdotV, perceptualRoughness);
+    float fresnel = CalculateSchlickFresnel(VdotH, F0);
+
+    float denominator = 4 * NdotL * NdotV;
+    denominator = max(denominator, WATER_BRDF_MIN_DENOMINATOR);
+    float BRDF = normalDistribution * geometry * fresnel / denominator;
+
+    return BRDF;
+}
+
+// 计算 Cook-Torrance 模型下最终 RGB 镜面反射贡献
+float3 CalculateCookTorranceSpecular(
+    float3 normalWS,
+    float3 lightDirWS,
+    float3 viewDirWS,
+    float3 lightColor,
+    float perceptualRoughness,
+    float F0
+)
+{
+    float BRDF = CalculateCookTorranceBRDF(
+        normalWS,
+        lightDirWS,
+        viewDirWS,
+        perceptualRoughness,
+        F0
+    );
+
+    float NdotL = dot(normalWS, lightDirWS);
+    float3 specularContribution = BRDF * lightColor * max(0, NdotL);
+
+    return specularContribution;
+}
+
 // 统一调度镜面高光模型，返回最终 RGB 镜面高光贡献
 float3 CalculateWaterSpecular(
     float3 normalWS,
@@ -102,6 +166,8 @@ float3 CalculateWaterSpecular(
     float3 specularColor,
     float specularStrength,
     float shininess,
+    float perceptualRoughness,
+    float F0,
     int specularModel
 )
 {   
@@ -126,6 +192,15 @@ float3 CalculateWaterSpecular(
                 shininess
             );
             break;
+        case SPECULAR_MODEL_COOK_TORRANCE:
+             return CalculateCookTorranceSpecular(
+                normalWS,
+                lightDirWS,
+                viewDirWS,
+                lightColor,
+                perceptualRoughness,
+                F0
+            );
         default :
             break;
     }

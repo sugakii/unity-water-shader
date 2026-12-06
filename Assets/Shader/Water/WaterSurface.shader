@@ -32,7 +32,7 @@ Shader "Custom/FirstShader"
 
         // 反射与镜面高光
         [Header(Environment Reflection)]
-        _EnvironmentPerceptualRoughness("Environment Perceptual Roughness", Range(0, 1)) = 0
+        _PerceptualRoughness("Perceptual Roughness", Range(0, 1)) = 0
         _EnvironmentOcclusion("Environment Occlusion", Range(0, 1)) = 1
 
         [Header(Fresnel)]
@@ -43,8 +43,8 @@ Shader "Custom/FirstShader"
         _SpecularStrength("Specular Strength", Range(0, 2)) = 1
         _Shininess("Shininess", Range(1, 256)) = 64
 
-        [Enum(Phong, 0, BlinnPhong, 1)]
-        _SpecularModel("Specular Model", int) = 0
+        [Enum(Phong, 0, BlinnPhong, 1, CookTorrance, 2)]
+        _SpecularModel("Specular Model", Integer) = 0
     }
 
     SubShader
@@ -108,7 +108,7 @@ Shader "Custom/FirstShader"
 
                 float _WaterF0;
 
-                float _EnvironmentPerceptualRoughness;
+                float _PerceptualRoughness;
                 float _EnvironmentOcclusion;
 
                 float4 _SpecularColor;
@@ -164,14 +164,14 @@ Shader "Custom/FirstShader"
 
                 // 获取主光源
                 Light mainLight = GetMainLight();
-                float3 lightDirectionWS = mainLight.direction.xyz;
+                float3 lightDirWS = mainLight.direction.xyz;
                 float3 lightColor = mainLight.color.rgb;
 
                 // 从材质参数组装颜色输入
                 WaterColorParameters parameters;
                 parameters.baseColor = _BaseColor;
 
-                parameters.lightDirectionWS = lightDirectionWS;
+                parameters.lightDirWS = lightDirWS;
                 parameters.lightColor = lightColor;
                 parameters.ambientColor = _AmbientColor.rgb;
 
@@ -181,7 +181,7 @@ Shader "Custom/FirstShader"
                 parameters.specularStrength = _SpecularStrength;
                 parameters.shininess = _Shininess;
 
-                parameters.environmentPerceptualRoughness = _EnvironmentPerceptualRoughness;
+                parameters.perceptualRoughness = _PerceptualRoughness;
                 parameters.environmentOcclusion = _EnvironmentOcclusion;
 
                 parameters.specularModel = _SpecularModel;

@@ -6,7 +6,7 @@ struct WaterColorParameters
 {
     half4 baseColor;
 
-    float3 lightDirectionWS;
+    float3 lightDirWS;
     half3 lightColor;
     half3 ambientColor;
 
@@ -17,7 +17,7 @@ struct WaterColorParameters
     float shininess;
 
     // 环境反射参数
-    float environmentPerceptualRoughness;
+    float perceptualRoughness;
     float environmentOcclusion;
 
     // 镜面高光模型选择

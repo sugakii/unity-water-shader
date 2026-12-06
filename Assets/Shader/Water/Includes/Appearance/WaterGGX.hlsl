@@ -9,7 +9,7 @@ float CalculateGGXDistribution(
     float perceptualRoughness
 )
 {
-    if(NdotH <= 0)
+    if(NdotH <= 0 || perceptualRoughness < 1e-8)
     {
         return 0;
     }
