@@ -74,7 +74,7 @@ Shader "Custom/FirstShader"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             // 功能总入口
-            #include "Includes/WaterWaves.hlsl"
+            #include "Includes/Shape/WaterMacroWaves.hlsl"
             #include "Includes/WaterAppearance.hlsl"
 
             struct Attributes
@@ -134,7 +134,7 @@ Shader "Custom/FirstShader"
                 parameters.randomSeed = _RandomSeed;
 
                 // 计算当前顶点的总高度和总坡度
-                WaveResult waves = EvaluateWaterWaves(
+                WaveResult waves = EvaluateMacroWaves(
                     positionOS.xz,
                     _Time.y,
                     parameters

@@ -1,13 +1,13 @@
-#ifndef WATER_WAVES_INCLUDED
-#define WATER_WAVES_INCLUDED
+#ifndef WATER_MACRO_WAVES_INCLUDED
+#define WATER_MACRO_WAVES_INCLUDED
 
-#include "Shape/WaterShapeConfig.hlsl"
-#include "Shape/WaterShapeTypes.hlsl"
-#include "Shape/WaterWaveMath.hlsl"
-#include "Shape/WaterSpectrum.hlsl"
-#include "Shape/WaterRandom.hlsl"
+#include "WaterShapeConfig.hlsl"
+#include "WaterShapeTypes.hlsl"
+#include "WaterWaveMath.hlsl"
+#include "WaterSpectrum.hlsl"
+#include "WaterRandom.hlsl"
 
-WaveResult EvaluateWaterWaves(
+WaveResult EvaluateMacroWaves(
     float2 positionOS,
     float time,
     WaterWaveParameters parameters
