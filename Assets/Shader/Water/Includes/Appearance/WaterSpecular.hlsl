@@ -172,40 +172,40 @@ float3 CalculateWaterSpecular(
 )
 {   
     float specularIntensity = 0;
-    switch(specularModel)
+    if(specularModel == SPECULAR_MODEL_PHONG)
     {
-        case SPECULAR_MODEL_PHONG:
-            specularIntensity = CalculatePhongSpecular(
-                normalWS,
-                lightDirWS,
-                viewDirWS,
-                specularStrength,
-                shininess
-            );
-            break;
-        case SPECULAR_MODEL_BLINN_PHONG:
-            specularIntensity = CalculateBlinnPhongSpecular(
-                normalWS,
-                lightDirWS,
-                viewDirWS,
-                specularStrength,
-                shininess
-            );
-            break;
-        case SPECULAR_MODEL_COOK_TORRANCE:
-             return CalculateCookTorranceSpecular(
-                normalWS,
-                lightDirWS,
-                viewDirWS,
-                lightColor,
-                perceptualRoughness,
-                F0
-            );
-        default :
-            break;
+        specularIntensity = CalculatePhongSpecular(
+            normalWS,
+            lightDirWS,
+            viewDirWS,
+            specularStrength,
+            shininess
+        );
+
+        return lightColor * specularColor * specularIntensity;
     }
 
-    return lightColor * specularColor * specularIntensity;
+    if(specularModel == SPECULAR_MODEL_BLINN_PHONG)
+    {
+        specularIntensity = CalculateBlinnPhongSpecular(
+            normalWS,
+            lightDirWS,
+            viewDirWS,
+            specularStrength,
+            shininess
+        );
+
+        return lightColor * specularColor * specularIntensity;
+    }
+
+    return CalculateCookTorranceSpecular(
+            normalWS,
+            lightDirWS,
+            viewDirWS,
+            lightColor,
+            perceptualRoughness,
+            F0
+    );
 }
 
 #endif

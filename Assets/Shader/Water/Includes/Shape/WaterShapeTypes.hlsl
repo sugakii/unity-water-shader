@@ -45,4 +45,11 @@ struct SpectrumGridParameters
     float deltaKz;
 };
 
+// 记录高频正弦波的参数组织、随机初始相位和坡度累加
+struct MicroWaveResult
+{
+    float dhdx;
+    float dhdz;
+};
+
 #endif
