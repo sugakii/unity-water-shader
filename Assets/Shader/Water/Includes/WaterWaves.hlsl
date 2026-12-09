@@ -7,16 +7,14 @@
 WaveResult EvaluateWaterWaves(
     float2 positionOS,
     float time,
-    WaterWaveParameters parameters
+    MacroParameters macroParameters
 )
 {
-    WaveResult macroResult = EvaluateMacroWaves(
+    return EvaluateMacroWaves(
         positionOS,
         time,
-        parameters
+        macroParameters
     );
-
-    return macroResult;
 }
 
 #endif

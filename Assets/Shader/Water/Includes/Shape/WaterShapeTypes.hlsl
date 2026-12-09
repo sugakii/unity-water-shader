@@ -2,7 +2,7 @@
 #define WATER_SHAPE_TYPES_INCLUDED
 
 // 整个水面波浪系统的输入配置
-struct WaterWaveParameters
+struct MacroParameters
 {
     float2 windDirection;
     float windSpeed;
@@ -21,7 +21,7 @@ struct WaveParameters
     float phaseOffset;
 };
 
-// 单次波浪计算出的数据
+// 单次波浪计算出的数据，包括宏观和微观
 struct WaveResult
 {
     float height;
@@ -45,11 +45,14 @@ struct SpectrumGridParameters
     float deltaKz;
 };
 
-// 记录高频正弦波的参数组织、随机初始相位和坡度累加
-struct MicroWaveResult
+// 记录高频微波的基本参数
+struct MicroParameters
 {
-    float dhdx;
-    float dhdz;
+    float2 windDirection;
+    float amplitude;
+    float frequency;
+    float randomSeed;
+    float flowSpeed;
 };
 
 #endif

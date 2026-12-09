@@ -11,6 +11,12 @@ float Hash21(float2 p)
     return frac(p.x * p.y);
 }
 
+float Hash21(float2 p, float seed)
+{
+    float2 seededPosition = p + seed * float2(17.17, 31.73);
+    return Hash21(seededPosition);
+}
+
 float GenerateRandomPhase(float2 gridIndex, float seed)
 {
     float randomValue = Hash21(gridIndex + seed * float2(17.17, 31.73));

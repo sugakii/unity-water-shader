@@ -4,17 +4,21 @@
 #include "WaterRandom.hlsl"
 
 // 二维值噪声
-float ValueNoise2D(float2 positionNS, out float2 gradient)
+float ValueNoise2D(
+    float2 positionNS, 
+    float randomSeed, 
+    out float2 gradient
+)
 {
     float2 cell = floor(positionNS);
     float2 local = frac(positionNS);
 
     float2 u = local * local * (3 - 2 * local);
 
-    float a = Hash21(cell);
-    float b = Hash21(cell + float2(1, 0));
-    float c = Hash21(cell + float2(0, 1));
-    float d = Hash21(cell + float2(1, 1));
+    float a = Hash21(cell, randomSeed);
+    float b = Hash21(cell + float2(1, 0), randomSeed);
+    float c = Hash21(cell + float2(0, 1), randomSeed);
+    float d = Hash21(cell + float2(1, 1), randomSeed);
 
     float bottom = lerp(a, b, u.x);
     float top = lerp(c, d, u.x);
@@ -34,10 +38,12 @@ float ValueNoise2D(float2 positionNS, out float2 gradient)
     return noise;
 }
 
+// 生成静态二维噪声
 float EvaluateNoiseHeight(
     float2 positionOS,
     float amplitude,
     float frequency,
+    float randomSeed,
     out float2 slope
 )
 {
@@ -46,13 +52,36 @@ float EvaluateNoiseHeight(
 
     // 获取噪声值和噪声梯度
     float2 gradient;
-    float noise = ValueNoise2D(noisePosition, gradient);
+    float noiseHeight = ValueNoise2D(noisePosition, randomSeed, gradient);
 
     // 计算实际空间中的高度和坡度, amplitude * frequency 是求实际空间而非噪声空间，因此要乘上导数
     slope = gradient * amplitude * frequency;
 
     // 计算高度扰动
-    return amplitude * (noise - 0.5);
+    return amplitude * (noiseHeight - 0.5);
+}
+
+// 生成动态二维噪声
+float EvaluateAnimatedNoiseHeight(
+    float2 positionOS,
+    float amplitude,
+    float frequency,
+    float randomSeed,
+    float time,
+    float2 windDirection,
+    float flowSpeed,
+    out float2 slope
+)
+{
+    float2 movingPosition = positionOS - windDirection * time * flowSpeed;
+
+    return EvaluateNoiseHeight(
+        movingPosition,
+        amplitude,
+        frequency,
+        randomSeed,
+        slope
+    );
 }
 
 #endif

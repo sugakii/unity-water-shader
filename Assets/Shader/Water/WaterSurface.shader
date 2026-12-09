@@ -16,6 +16,12 @@ Shader "Custom/FirstShader"
         _WindSpeed("Wind Speed", Float) = 8
         _SpectrumStrength("Spectrum Strength", Float) = 0.001
 
+        // 高频微波参数
+        [Header()]
+        _MicroWaveAmplitude("Micro Wave Amplitude", Float) = 0.008
+        _MicroWaveFrequency("Micro Wave Frequency", Float) = 8
+        _MicroWaveFlowSpeed("Micro Wave Flow Speed", Float) = 0.15
+
         // 波数空间采样
         [Header(Spectrum Sampling)]
         _GridDeltaX("Grid Delta X", Float) = 0.5
@@ -102,6 +108,10 @@ Shader "Custom/FirstShader"
                 float _WindSpeed;
                 float _SpectrumStrength;
 
+                float _MicroWaveAmplitude;
+                float _MicroWaveFrequency;
+                float _MicroWaveFlowSpeed;
+
                 float _GridDeltaX;
                 float _GridDeltaZ;
 
@@ -130,19 +140,19 @@ Shader "Custom/FirstShader"
                 float3 positionOS = IN.positionOS.xyz;
 
                 // 根据材质参数组装整个波浪系统的输入
-                WaterWaveParameters parameters;
-                parameters.windDirection = _WindDirection.xy;
-                parameters.windSpeed = _WindSpeed;
-                parameters.spectrumStrength = _SpectrumStrength;
-                parameters.deltaKx = _GridDeltaX;
-                parameters.deltaKz = _GridDeltaZ;
-                parameters.randomSeed = _RandomSeed;
+                MacroParameters macroParameters;
+                macroParameters.windDirection = _WindDirection.xy;
+                macroParameters.windSpeed = _WindSpeed;
+                macroParameters.spectrumStrength = _SpectrumStrength;
+                macroParameters.deltaKx = _GridDeltaX;
+                macroParameters.deltaKz = _GridDeltaZ;
+                macroParameters.randomSeed = _RandomSeed;
 
                 // 计算当前顶点的总高度和总坡度
                 WaveResult waves = EvaluateWaterWaves(
                     positionOS.xz,
                     _Time.y,
-                    parameters
+                    macroParameters
                 );
 
                 positionOS.y += waves.height;
@@ -153,8 +163,6 @@ Shader "Custom/FirstShader"
                 // 传递宏观坡度
                 OUT.macroSlope = float2(waves.dhdx, waves.dhdz);
 
-                float3 normalOS = CalculateNormalOS(waves.dhdx, waves.dhdz);
-
                 OUT.positionWS = TransformObjectToWorld(positionOS);
                 OUT.positionCS = TransformObjectToHClip(positionOS);
 
@@ -163,21 +171,26 @@ Shader "Custom/FirstShader"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                // 计算片元阶段的微观波浪
-                MicroWaveResult microWaves = EvaluateMicroWaves(
+                // 在片元阶段组装微观参数
+                MicroParameters microParameters;
+                microParameters.windDirection = normalize(_WindDirection.xy);
+                microParameters.amplitude = _MicroWaveAmplitude;
+                microParameters.frequency = _MicroWaveFrequency;
+                microParameters.flowSpeed = _MicroWaveFlowSpeed;
+                microParameters.randomSeed = _RandomSeed;
+
+                WaveResult microWaves = EvaluateMicroWaves(
                     IN.positionOS,
-                    _Time.y,
-                    _RandomSeed
+                    microParameters,
+                    _Time.y
                 );
 
-                // 分别保留宏观和微观坡度
                 float2 macroSlope = IN.macroSlope;
                 float2 microSlope = float2(
                     microWaves.dhdx,
                     microWaves.dhdz
                 );
 
-                // 默认使用宏观与微观融合结果
                 float2 finalSlope = macroSlope + microSlope;
 
                 // 根据调试参数选择法线来源
@@ -215,23 +228,23 @@ Shader "Custom/FirstShader"
                 float3 lightColor = mainLight.color.rgb;
 
                 // 从材质参数组装颜色输入
-                WaterColorParameters parameters;
-                parameters.baseColor = _BaseColor;
+                WaterColorParameters macroParameters;
+                macroParameters.baseColor = _BaseColor;
 
-                parameters.lightDirWS = lightDirWS;
-                parameters.lightColor = lightColor;
-                parameters.ambientColor = _AmbientColor.rgb;
+                macroParameters.lightDirWS = lightDirWS;
+                macroParameters.lightColor = lightColor;
+                macroParameters.ambientColor = _AmbientColor.rgb;
 
-                parameters.waterF0 = _WaterF0;
+                macroParameters.waterF0 = _WaterF0;
 
-                parameters.specularColor = _SpecularColor.rgb;
-                parameters.specularStrength = _SpecularStrength;
-                parameters.shininess = _Shininess;
+                macroParameters.specularColor = _SpecularColor.rgb;
+                macroParameters.specularStrength = _SpecularStrength;
+                macroParameters.shininess = _Shininess;
 
-                parameters.perceptualRoughness = _PerceptualRoughness;
-                parameters.environmentOcclusion = _EnvironmentOcclusion;
+                macroParameters.perceptualRoughness = _PerceptualRoughness;
+                macroParameters.environmentOcclusion = _EnvironmentOcclusion;
 
-                parameters.specularModel = _SpecularModel;
+                macroParameters.specularModel = _SpecularModel;
 
                 // 统一计算水面颜色
                 WaterColorResult result = EvaluateWaterAppearance(
@@ -239,7 +252,7 @@ Shader "Custom/FirstShader"
                     viewDirWS,
                     IN.positionWS,
                     screenUV,
-                    parameters
+                    macroParameters
                 );
 
                 // Mode 5: 镜面高光可视化

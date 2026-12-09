@@ -8,7 +8,4 @@ static const float GRAVITY = 9.81;
 #define WAVE_GRID_RADIUS 4
 #define WAVE_COUNT ((2 * WAVE_GRID_RADIUS + 1) * (2 * WAVE_GRID_RADIUS + 1) - 1)
 
-// 高频波浪组数
-#define WATER_MICRO_WAVE_COUNT 4
-
 #endif

@@ -10,7 +10,7 @@
 WaveResult EvaluateMacroWaves(
     float2 positionOS,
     float time,
-    WaterWaveParameters parameters
+    MacroParameters parameters
 )
 {
     WaveParameters waves[WAVE_COUNT];
