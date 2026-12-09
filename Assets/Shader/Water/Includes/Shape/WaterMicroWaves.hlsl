@@ -6,6 +6,19 @@
 #include "WaterWaveMath.hlsl"
 #include "WaterRandom.hlsl"
 
+// 根据屏幕空间相位变化计算微观波浪的衰减系统
+float CalculateMicroWaveAttenuation(
+    float phaseDx,
+    float phaseDy
+)
+{
+    float phaseGradientSq = phaseDx * phaseDx + phaseDy * phaseDy;
+
+    float attenuation = exp(-phaseGradientSq / 24);
+
+    return attenuation;
+}
+
 MicroWaveResult EvaluateMicroWaves(
     float2 positionOS,
     float time,
@@ -28,7 +41,7 @@ MicroWaveResult EvaluateMicroWaves(
 
     waves[3].amplitude = 0.0007;
     waves[3].waveNumber = 30;
-    waves[3].direction = float2(0.6, -0.8);
+    waves[3].direction = float2(0.866, -0.5);
 
     MicroWaveResult microResult;
     microResult.dhdx = 0;
@@ -37,9 +50,17 @@ MicroWaveResult EvaluateMicroWaves(
     for(int i = 0; i < WATER_MICRO_WAVE_COUNT; i++)
     {
         waves[i].phaseOffset = GenerateRandomPhase(float2((float)i, 0), randomSeed);
-        WaveResult result = CalculateWave(positionOS, waves[i], time);
-        microResult.dhdx += result.dhdx;
-        microResult.dhdz += result.dhdz;
+        float phase = CalculateWavePhase(positionOS, waves[i], time);
+
+        float phaseDx = ddx(phase);
+        float phaseDy = ddy(phase);
+
+        float attenuation = CalculateMicroWaveAttenuation(phaseDx, phaseDy);
+
+        WaveResult result = CalculateWaveFromPhase(waves[i], phase);
+
+        microResult.dhdx += result.dhdx * attenuation;
+        microResult.dhdz += result.dhdz * attenuation;
     }
 
     return microResult;

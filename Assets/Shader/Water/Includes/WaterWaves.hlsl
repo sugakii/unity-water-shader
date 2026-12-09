@@ -15,14 +15,6 @@ WaveResult EvaluateWaterWaves(
         time,
         parameters
     );
-    MicroWaveResult microResult = EvaluateMicroWaves(
-        positionOS,
-        time,
-        parameters.randomSeed
-    );
-
-    macroResult.dhdx += microResult.dhdx;
-    macroResult.dhdz += microResult.dhdz;
 
     return macroResult;
 }

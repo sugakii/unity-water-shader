@@ -4,24 +4,34 @@
 #include "WaterShapeConfig.hlsl"
 #include "WaterShapeTypes.hlsl"
 
-WaveResult CalculateWave(float2 position, WaveParameters wave, float time)
+// 计算波浪相位
+float CalculateWavePhase(
+    float2 positionOS,
+    WaveParameters wave,
+    float time
+)
 {
-    // s = (x, z) · (dx, dz) = xdx + zdz
-    // 将当前顶点的位置投影到波浪传播方向上，把原来的二维坐标转换成波浪传播方向的一维坐标
-    float coordinate = dot(position, wave.direction);
+    float coordinate = dot(positionOS, wave.direction);
+    float angularFrequency = sqrt(GRAVITY * wave.waveNumber);
 
-    // h = Asin(ks - ωt + ϕ)，此处的 k 表示波数，描述波浪在空间中变化的快慢
-    // 深水重力波：ω = √gk，vp = √(g / k) 此处的 v 是单个波传播的相对速度
-    // 群速度：指的是一组波形成的整体向前传播的速度，vg = dω / dk，把上面 ω 公式代入可得 vg = 0.5 * √(g / k) = 0.5 * vp
-    // 群速度只有相速度的一半
-    float phase = wave.waveNumber * coordinate - time * sqrt(GRAVITY * wave.waveNumber) + wave.phaseOffset;
+    float phase = wave.waveNumber * coordinate
+                - time * angularFrequency
+                + wave.phaseOffset;
+
+    return phase;
+}
+
+// 根据相位计算波浪高度与坡度
+WaveResult CalculateWaveFromPhase(
+    WaveParameters wave,
+    float phase
+)
+{
     float height = sin(phase) * wave.amplitude;
 
-    // 对上面的 wave 进行求导，∂h / ∂s 得到的是当前波浪的斜率
+    // 对波浪求导，得到坡度
     float slope = wave.amplitude * wave.waveNumber * cos(phase);
 
-    // 我们还要求分开的 x 和 z 的偏导数，根据公式 ∂h / ∂x = (∂h / ∂s) · (∂s / ∂x)
-    // ∂h / ∂x 就是我们上面求得的 slope，∂s / ∂x 就是 dx，也就是 direction.x
     float dhdx = slope * wave.direction.x;
     float dhdz = slope * wave.direction.y;
 
@@ -30,6 +40,20 @@ WaveResult CalculateWave(float2 position, WaveParameters wave, float time)
     waveResult.height = height;
     waveResult.dhdx = dhdx;
     waveResult.dhdz = dhdz;
+
+    return waveResult;
+}
+
+// 计算完整波浪
+WaveResult CalculateWave(
+    float2 positionOS, 
+    WaveParameters wave, 
+    float time
+)
+{
+    float phase = CalculateWavePhase(positionOS, wave, time);
+
+    WaveResult waveResult = CalculateWaveFromPhase(wave, phase);
 
     return waveResult;
 }

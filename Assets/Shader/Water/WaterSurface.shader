@@ -45,6 +45,9 @@ Shader "Custom/FirstShader"
 
         [Enum(Phong, 0, BlinnPhong, 1, CookTorrance, 2)]
         _SpecularModel("Specular Model", Integer) = 0
+
+        [Enum(Combined, 0, MacroOnly, 1, MicroOnly, 2, Flat, 3)]
+        _NormalSource("Normal Source", Integer) = 0
     }
 
     SubShader
@@ -85,7 +88,8 @@ Shader "Custom/FirstShader"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float3 normalOS : TEXCOORD1;
+                float2 positionOS : TEXCOORD0;
+                float2 macroSlope : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
             };
 
@@ -116,6 +120,7 @@ Shader "Custom/FirstShader"
                 float _Shininess;
 
                 int _SpecularModel;
+                int _NormalSource;
             CBUFFER_END
 
             Varyings vert(Attributes IN)
@@ -142,19 +147,61 @@ Shader "Custom/FirstShader"
 
                 positionOS.y += waves.height;
 
+                // 传递原始位置，不能传递位移后的坐标
+                OUT.positionOS = IN.positionOS.xz;
+
+                // 传递宏观坡度
+                OUT.macroSlope = float2(waves.dhdx, waves.dhdz);
+
                 float3 normalOS = CalculateNormalOS(waves.dhdx, waves.dhdz);
 
                 OUT.positionWS = TransformObjectToWorld(positionOS);
                 OUT.positionCS = TransformObjectToHClip(positionOS);
-                OUT.normalOS = normalOS;
 
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                // 将物体空间法线坐标转换为世界空间坐标
-                float3 normalWS = normalize(TransformObjectToWorldNormal(IN.normalOS));
+                // 计算片元阶段的微观波浪
+                MicroWaveResult microWaves = EvaluateMicroWaves(
+                    IN.positionOS,
+                    _Time.y,
+                    _RandomSeed
+                );
+
+                // 分别保留宏观和微观坡度
+                float2 macroSlope = IN.macroSlope;
+                float2 microSlope = float2(
+                    microWaves.dhdx,
+                    microWaves.dhdz
+                );
+
+                // 默认使用宏观与微观融合结果
+                float2 finalSlope = macroSlope + microSlope;
+
+                // 根据调试参数选择法线来源
+                if(_NormalSource == 1)
+                {
+                    finalSlope = macroSlope;
+                }
+                else if(_NormalSource == 2)
+                {
+                    finalSlope = microSlope;
+                }
+                else if(_NormalSource == 3)
+                {
+                    finalSlope = float2(0, 0);
+                }
+
+                // 构造最终法线
+                float3 normalOS = CalculateNormalOS(
+                    finalSlope.x,
+                    finalSlope.y
+                );
+
+                // 转换成世界空间法线
+                float3 normalWS = normalize(TransformObjectToWorldNormal(normalOS));
 
                 // 顶点指向摄像机的方向向量
                 float3 viewDirWS = normalize(_WorldSpaceCameraPos - IN.positionWS);
