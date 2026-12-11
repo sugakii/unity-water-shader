@@ -13,7 +13,7 @@ WaveResult EvaluateMacroWaves(
     MacroParameters parameters
 )
 {
-    WaveParameters waves[WAVE_COUNT];
+    MacroWaveParameters waves[WAVE_COUNT];
     int count = 0;
 
     SpectrumGridParameters grid;
@@ -44,7 +44,7 @@ WaveResult EvaluateMacroWaves(
             spectrum.windSpeed = parameters.windSpeed;
             spectrum.spectrumStrength = parameters.spectrumStrength;
 
-            WaveParameters wave;
+            MacroWaveParameters wave;
             wave.amplitude = CalculateWaveAmplitude(spectrum, grid);
             wave.waveNumber = k;
             wave.direction = waveVector / k;

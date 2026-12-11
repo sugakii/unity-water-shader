@@ -1,7 +1,7 @@
 #ifndef WATER_SHAPE_TYPES_INCLUDED
 #define WATER_SHAPE_TYPES_INCLUDED
 
-// 整个水面波浪系统的输入配置
+// 整个宏观水面波浪系统的输入配置
 struct MacroParameters
 {
     float2 windDirection;
@@ -12,8 +12,8 @@ struct MacroParameters
     float randomSeed;
 };
 
-// 单个波浪求值所需的基本参数
-struct WaveParameters
+// 单个宏观波浪求值所需的基本参数
+struct MacroWaveParameters
 {
     float amplitude;
     float waveNumber;
@@ -45,7 +45,7 @@ struct SpectrumGridParameters
     float deltaKz;
 };
 
-// 记录高频微波的基本参数
+// 整个微观水面的整体配置
 struct MicroParameters
 {
     float2 windDirection;
@@ -53,6 +53,16 @@ struct MicroParameters
     float frequency;
     float randomSeed;
     float flowSpeed;
+};
+
+// 单组程序化微波的输入参数
+struct MicroWaveParameters
+{
+    float amplitude;     // 实际振幅
+    float frequency;     // 空间频率：周期/空间单位
+    float2 direction;    // 传播方向
+    float flowSpeed;     // 传播速度：空间单位/秒
+    float phaseOffset;   // 初始相位：弧度
 };
 
 #endif

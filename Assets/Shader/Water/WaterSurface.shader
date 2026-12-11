@@ -17,7 +17,7 @@ Shader "Custom/FirstShader"
         _SpectrumStrength("Spectrum Strength", Float) = 0.001
 
         // 高频微波参数
-        [Header()]
+        [Header(Micro Wave)]
         _MicroWaveAmplitude("Micro Wave Amplitude", Float) = 0.008
         _MicroWaveFrequency("Micro Wave Frequency", Float) = 8
         _MicroWaveFlowSpeed("Micro Wave Flow Speed", Float) = 0.15
@@ -182,6 +182,7 @@ Shader "Custom/FirstShader"
                 WaveResult microWaves = EvaluateMicroWaves(
                     IN.positionOS,
                     microParameters,
+                    _WindDirection.xy,
                     _Time.y
                 );
 
