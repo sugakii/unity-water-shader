@@ -17,10 +17,12 @@ Shader "Custom/FirstShader"
         _SpectrumStrength("Spectrum Strength", Float) = 0.001
 
         // 高频微波参数
-        [Header()]
-        _MicroWaveAmplitude("Micro Wave Amplitude", Float) = 0.008
-        _MicroWaveFrequency("Micro Wave Frequency", Float) = 8
+        [Header(Micro Wave)]
+        _MicroWaveAmplitude("Micro Wave Amplitude", Float) = 0.006
+        _MicroWaveFrequency("Micro Wave Frequency", Float) = 6
         _MicroWaveFlowSpeed("Micro Wave Flow Speed", Float) = 0.15
+        _MicroWaveBendStrength("Micro Wave Bend Strength", Range(0, 2)) = 1.1
+        _MicroWavePacketStrength("Micro Wave Packet Strength", Range(0, 1)) = 1.0
 
         // 波数空间采样
         [Header(Spectrum Sampling)]
@@ -38,7 +40,7 @@ Shader "Custom/FirstShader"
 
         // 反射与镜面高光
         [Header(Environment Reflection)]
-        _PerceptualRoughness("Perceptual Roughness", Range(0, 1)) = 0
+        _PerceptualRoughness("Perceptual Roughness", Range(0, 1)) = 0.10
         _EnvironmentOcclusion("Environment Occlusion", Range(0, 1)) = 1
 
         [Header(Fresnel)]
@@ -111,6 +113,8 @@ Shader "Custom/FirstShader"
                 float _MicroWaveAmplitude;
                 float _MicroWaveFrequency;
                 float _MicroWaveFlowSpeed;
+                float _MicroWaveBendStrength;
+                float _MicroWavePacketStrength;
 
                 float _GridDeltaX;
                 float _GridDeltaZ;
@@ -173,16 +177,20 @@ Shader "Custom/FirstShader"
             {
                 // 在片元阶段组装微观参数
                 MicroParameters microParameters;
-                microParameters.windDirection = normalize(_WindDirection.xy);
+                microParameters.windDirection = _WindDirection.xy;
                 microParameters.amplitude = _MicroWaveAmplitude;
                 microParameters.frequency = _MicroWaveFrequency;
                 microParameters.flowSpeed = _MicroWaveFlowSpeed;
                 microParameters.randomSeed = _RandomSeed;
+                microParameters.bendStrength = _MicroWaveBendStrength;
+                microParameters.packetStrength = _MicroWavePacketStrength;
 
+                float unresolvedMicroVariance;
                 WaveResult microWaves = EvaluateMicroWaves(
                     IN.positionOS,
                     microParameters,
-                    _Time.y
+                    _Time.y,
+                    unresolvedMicroVariance
                 );
 
                 float2 macroSlope = IN.macroSlope;
@@ -216,6 +224,17 @@ Shader "Custom/FirstShader"
                 // 转换成世界空间法线
                 float3 normalWS = normalize(TransformObjectToWorldNormal(normalOS));
 
+                // 像素内法线的近似方差，加上被过滤掉的坡度能量。
+                float3 normalDx = ddx(normalWS);
+                float3 normalDy = ddy(normalWS);
+                float normalVariance = (dot(normalDx, normalDx) + dot(normalDy, normalDy)) / 12.0;
+                float unresolvedVariance = _NormalSource == 0 || _NormalSource == 2
+                    ? unresolvedMicroVariance : 0.0;
+                float roughnessSquared = _PerceptualRoughness * _PerceptualRoughness;
+                float filteredAlphaSquared = saturate(roughnessSquared * roughnessSquared
+                    + min(0.5 * (normalVariance + unresolvedVariance), 0.06));
+                float filteredRoughness = max(0.035, sqrt(sqrt(filteredAlphaSquared)));
+
                 // 顶点指向摄像机的方向向量
                 float3 viewDirWS = normalize(_WorldSpaceCameraPos - IN.positionWS);
 
@@ -241,7 +260,7 @@ Shader "Custom/FirstShader"
                 macroParameters.specularStrength = _SpecularStrength;
                 macroParameters.shininess = _Shininess;
 
-                macroParameters.perceptualRoughness = _PerceptualRoughness;
+                macroParameters.perceptualRoughness = filteredRoughness;
                 macroParameters.environmentOcclusion = _EnvironmentOcclusion;
 
                 macroParameters.specularModel = _SpecularModel;

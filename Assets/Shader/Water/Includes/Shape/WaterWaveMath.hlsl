@@ -7,7 +7,7 @@
 // 计算波浪相位
 float CalculateWavePhase(
     float2 positionOS,
-    WaveParameters wave,
+    MacroWaveParameters wave,
     float time
 )
 {
@@ -23,7 +23,7 @@ float CalculateWavePhase(
 
 // 根据相位计算波浪高度与坡度
 WaveResult CalculateWaveFromPhase(
-    WaveParameters wave,
+    MacroWaveParameters wave,
     float phase
 )
 {
@@ -47,7 +47,7 @@ WaveResult CalculateWaveFromPhase(
 // 计算完整波浪
 WaveResult CalculateWave(
     float2 positionOS, 
-    WaveParameters wave, 
+    MacroWaveParameters wave,
     float time
 )
 {
