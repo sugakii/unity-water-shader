@@ -10,9 +10,14 @@
 WaveResult EvaluateMacroWaves(
     float2 positionOS,
     float time,
-    MacroParameters parameters
+    MacroParameters parameters,
+    out float heightVariance,
+    out MacroWaveTransport transport
 )
 {
+    heightVariance = 0.0;
+    transport = (MacroWaveTransport)0;
+    float strainBound = 0.0;
     MacroWaveParameters waves[WAVE_COUNT];
     int count = 0;
 
@@ -46,7 +51,10 @@ WaveResult EvaluateMacroWaves(
 
             MacroWaveParameters wave;
             wave.amplitude = CalculateWaveAmplitude(spectrum, grid);
+            // 独立相位下的高度方差估计，归一化宏观起伏时使用。
+            heightVariance += 0.5 * wave.amplitude * wave.amplitude;
             wave.waveNumber = k;
+            strainBound += abs(wave.amplitude) * k;
             wave.direction = waveVector / k;
             wave.phaseOffset = GenerateRandomPhase(
                 float2(gridX, gridZ),
@@ -66,10 +74,16 @@ WaveResult EvaluateMacroWaves(
 
     for (int waveIndex = 0; waveIndex < count; waveIndex++)
     {
-        WaveResult waveResult = CalculateWave(
-            positionOS,
-            waves[waveIndex],
-            time
+        MacroWaveParameters wave = waves[waveIndex];
+        float phase = CalculateWavePhase(positionOS, wave, time);
+        WaveResult waveResult = CalculateWaveFromPhase(wave, phase);
+
+        // h=A sin(phase) 对应水平轨道位移 D=A cos(phase)*direction。
+        transport.displacement += wave.amplitude * cos(phase) * wave.direction;
+        transport.gradient -= waveResult.height * wave.waveNumber * float3(
+            wave.direction.x * wave.direction.x,
+            wave.direction.x * wave.direction.y,
+            wave.direction.y * wave.direction.y
         );
 
         // 多个波浪叠加时，h = h1 + h2, 因此 ∂h / ∂x = (∂h1 / ∂x) + (∂h2 / ∂x)
@@ -78,7 +92,24 @@ WaveResult EvaluateMacroWaves(
         total.dhdz += waveResult.dhdz;
     }
 
+    // 用全局波陡上界限制坐标变形，避免高强度频谱造成折叠。
+    float transportScale = min(1.0, 0.6 / max(strainBound, 1e-6));
+    transport.displacement *= transportScale;
+    transport.gradient *= transportScale;
     return total;
+}
+
+WaveResult EvaluateMacroWaves(float2 positionOS, float time, MacroParameters parameters,
+    out float heightVariance)
+{
+    MacroWaveTransport transport;
+    return EvaluateMacroWaves(positionOS, time, parameters, heightVariance, transport);
+}
+
+WaveResult EvaluateMacroWaves(float2 positionOS, float time, MacroParameters parameters)
+{
+    float heightVariance;
+    return EvaluateMacroWaves(positionOS, time, parameters, heightVariance);
 }
 
 #endif

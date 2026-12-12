@@ -36,14 +36,19 @@ MicroWaveParameters GenerateMicroWaveParameters(uint waveIndex, MicroParameters 
     float frequencyT = (float(bandIndex) + MicroWaveRandom(waveIndex, 0u, parameters.randomSeed))
         / float(MICRO_WAVES_PER_BAND);
 
-    // 决定这组微波的频率倍率，插值范围从 -1 到 0 保证了频率倍率不会超过 4，处于一个合理的范围
-    float frequencyRatio = exp2(lerp(-1.0, 0.0, frequencyT) + float(band));
+    // 低频提供较宽的起伏，中频构成主要水纹，高频补充少量细节。
+    // 单独指定各频段范围，避免放大主体水纹时把细节也全部拉成大鼓包。
+    float2 frequencyRange =
+        band == MICRO_WAVE_BAND_LOW ? float2(0.7, 1.0) :
+        band == MICRO_WAVE_BAND_MID ? float2(1.0, 2.0) :
+        float2(3.0, 5.0);
+    float frequencyRatio = exp2(lerp(log2(frequencyRange.x), log2(frequencyRange.y), frequencyT));
 
-    // 决定所属频段分配多少坡度能量，低频占比 30%，中频占比 50%，高频占比 20%，避免高频无限制地增强法线
+    // 坡度能量集中在主体水纹：低频 15%、中频 70%、高频 15%。
     float energyFraction =
-        band == MICRO_WAVE_BAND_LOW ? 0.30 :
-        band == MICRO_WAVE_BAND_MID ? 0.50 :
-        0.20;
+        band == MICRO_WAVE_BAND_LOW ? 0.15 :
+        band == MICRO_WAVE_BAND_MID ? 0.70 :
+        0.15;
 
     float windLengthSq = dot(parameters.windDirection, parameters.windDirection);
     float2 windDirection = windLengthSq > 1e-8
@@ -94,8 +99,8 @@ void AccumulateDirectionalMicroWave(
     MicroWaveParameters wave,
     float bendStrength,
     float packetStrength,
-    inout float2 slope,
-    inout float unresolvedVariance
+    inout WaveResult total,
+    inout MicroWaveVariance variance
 )
 {
     float2 direction = wave.direction;
@@ -108,10 +113,10 @@ void AccumulateDirectionalMicroWave(
     // 使弯曲调制的空间频率比主体波浪低
     float bendWaveNumber = waveNumber * 0.15;
 
-    // 控制弯曲图案的形状变换比主体更慢
+    // 弯曲与包络采用不同的运动速度，让纹理在数秒尺度内演化。
     float bendPhase = MicroWavePhase(
         bendWaveNumber * dot(positionOS, transverse),
-        angularSpeed * 0.09,
+        angularSpeed * 0.43,
         time,
         wave.bendPhaseOffset
     );
@@ -119,37 +124,37 @@ void AccumulateDirectionalMicroWave(
     float bendSin, bendCos;
     sincos(bendPhase, bendSin, bendCos);
 
-    // φ = φ0 + Bsin(φbend)
-    float phase = MicroWavePhase(
-        waveNumber * dot(positionOS, direction),
-        angularSpeed,
-        time,
-        wave.phaseOffset
-    ) + bendStrength * bendSin;
-
-    float2 phaseGradient = waveNumber * direction
-        + bendStrength * bendWaveNumber * bendCos * transverse;
-
     // 利用两个低频调制相位，得到局部振幅包络
     float2 packetDirection = direction * 0.6 + transverse * 0.8;
-    float2 packetGradientA = waveNumber * 0.11 * direction;
-    float2 packetGradientB = waveNumber * 0.07 * packetDirection;
+    float2 packetGradientA = waveNumber * 0.23 * direction;
+    float2 packetGradientB = waveNumber * 0.19 * packetDirection;
     float packetPhaseA = MicroWavePhase(
-        dot(positionOS, packetGradientA), angularSpeed * 0.065, time, wave.packetPhaseOffset.x
+        dot(positionOS, packetGradientA), angularSpeed * 0.61, time, wave.packetPhaseOffset.x
     );
     float packetPhaseB = MicroWavePhase(
-        dot(positionOS, packetGradientB), -angularSpeed * 0.025, time, wave.packetPhaseOffset.y
+        dot(positionOS, packetGradientB), -angularSpeed * 0.37, time, wave.packetPhaseOffset.y
     );
     float packetSinA, packetCosA, packetSinB, packetCosB;
     sincos(packetPhaseA, packetSinA, packetCosA);
     sincos(packetPhaseB, packetSinB, packetCosB);
+    float packetShape = packetSinA * packetSinB;
+    float2 packetShapeGradient = packetCosA * packetSinB * packetGradientA
+        + packetSinA * packetCosB * packetGradientB;
+
+    // 复用包络相位驱动弯曲；不同方向与速度共同改变局部纹理形状。
+    float bendShape = 0.65 * bendSin + 0.35 * packetShape;
+    float2 bendGradient = 0.65 * bendWaveNumber * bendCos * transverse
+        + 0.35 * packetShapeGradient;
+    float phase = MicroWavePhase(
+        waveNumber * dot(positionOS, direction),
+        angularSpeed, time, wave.phaseOffset
+    ) + bendStrength * bendShape;
+    float2 phaseGradient = waveNumber * direction + bendStrength * bendGradient;
+
     float modulation = 0.7 * packetStrength;
     float packetNormalization = rsqrt(1.0 + 0.25 * modulation * modulation);
-    float envelope = (1.0 + modulation * packetSinA * packetSinB) * packetNormalization;
-    float2 envelopeGradient = modulation * packetNormalization * (
-        packetCosA * packetSinB * packetGradientA
-        + packetSinA * packetCosB * packetGradientB
-    );
+    float envelope = (1.0 + modulation * packetShape) * packetNormalization;
+    float2 envelopeGradient = modulation * packetNormalization * packetShapeGradient;
 
     // 每个谐波按自身频率过滤，屏幕导数在所有像素一致执行。
     float cyclesPerPixel = max(abs(ddx(phase)), abs(ddy(phase))) / (2.0 * WATER_PI);
@@ -168,13 +173,18 @@ void AccumulateDirectionalMicroWave(
 
     // 对包络和波形同时求导，局部强弱变化也贡献坡度。
     float amplitude = wave.amplitude * slopeNormalization;
-    slope += amplitude * (
+    float2 waveSlope = amplitude * (
         envelope * filteredDerivative * phaseGradient + filteredHeight * envelopeGradient
     );
+    total.height += amplitude * envelope * filteredHeight;
+    total.dhdx += waveSlope.x;
+    total.dhdz += waveSlope.y;
     // 相位均匀分布下的近似方差，补偿被过滤掉的法线细节。
     float fundamentalLost = 1.0 - fundamentalVisibility * fundamentalVisibility;
     float harmonicLost = 1.0 - harmonicVisibility * harmonicVisibility;
-    unresolvedVariance += 0.5 * amplitude * amplitude * (
+    variance.height += 0.5 * amplitude * amplitude * envelope * envelope
+        * (fundamentalLost + crestShape * crestShape * harmonicLost);
+    variance.slope += 0.5 * amplitude * amplitude * (
         envelope * envelope * dot(phaseGradient, phaseGradient)
             * (fundamentalLost + 4.0 * crestShape * crestShape * harmonicLost)
         + dot(envelopeGradient, envelopeGradient)
@@ -186,16 +196,15 @@ WaveResult EvaluateMicroWaves(
     float2 positionOS,
     MicroParameters parameters,
     float time,
-    out float unresolvedVariance
+    out MicroWaveVariance variance
 )
 {
     WaveResult result = (WaveResult)0;
-    unresolvedVariance = 0.0;
+    variance = (MicroWaveVariance)0;
     if (parameters.frequency <= 1e-6 || parameters.amplitude <= 0.0)
     {
         return result;
     }
-    float2 slope = float2(0.0, 0.0);
     [unroll]
     for (uint waveIndex = 0u; waveIndex < MICRO_WAVE_COUNT; waveIndex++)
     {
@@ -203,11 +212,22 @@ WaveResult EvaluateMicroWaves(
         AccumulateDirectionalMicroWave(
             positionOS, time, wave,
             max(parameters.bendStrength, 0.0), saturate(parameters.packetStrength),
-            slope, unresolvedVariance
+            result, variance
         );
     }
-    result.dhdx = slope.x;
-    result.dhdz = slope.y;
+    return result;
+}
+
+WaveResult EvaluateMicroWaves(
+    float2 positionOS,
+    MicroParameters parameters,
+    float time,
+    out float unresolvedVariance
+)
+{
+    MicroWaveVariance variance;
+    WaveResult result = EvaluateMicroWaves(positionOS, parameters, time, variance);
+    unresolvedVariance = variance.slope;
     return result;
 }
 

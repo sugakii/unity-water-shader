@@ -23,6 +23,8 @@ Shader "Custom/FirstShader"
         _MicroWaveFlowSpeed("Micro Wave Flow Speed", Float) = 0.15
         _MicroWaveBendStrength("Micro Wave Bend Strength", Range(0, 2)) = 1.1
         _MicroWavePacketStrength("Micro Wave Packet Strength", Range(0, 1)) = 1.0
+        _MicroWaveCrestInfluence("Macro Crest Influence", Range(0, 1)) = 1.0
+        _MicroWaveTransportInfluence("Macro Transport", Range(0, 1)) = 1.0
 
         // 波数空间采样
         [Header(Spectrum Sampling)]
@@ -35,7 +37,7 @@ Shader "Custom/FirstShader"
 
         // 调试可视化
         [Header(Debug)]
-        [IntRange] _DebugView("Debug View", Range(0, 5)) = 0
+        [IntRange] _DebugView("Debug View", Range(0, 6)) = 0
         _SlopeDebugScale("Slope Debug Scale", Float) = 2
 
         // 反射与镜面高光
@@ -99,6 +101,9 @@ Shader "Custom/FirstShader"
                 float2 positionOS : TEXCOORD0;
                 float2 macroSlope : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
+                float2 macroHeightData : TEXCOORD3; // 宏观位移高度、高度方差
+                float2 macroDisplacement : TEXCOORD4;
+                float3 macroDisplacementGradient : TEXCOORD5;
             };
 
             CBUFFER_START(UnityPerMaterial)
@@ -115,6 +120,8 @@ Shader "Custom/FirstShader"
                 float _MicroWaveFlowSpeed;
                 float _MicroWaveBendStrength;
                 float _MicroWavePacketStrength;
+                float _MicroWaveCrestInfluence;
+                float _MicroWaveTransportInfluence;
 
                 float _GridDeltaX;
                 float _GridDeltaZ;
@@ -153,10 +160,14 @@ Shader "Custom/FirstShader"
                 macroParameters.randomSeed = _RandomSeed;
 
                 // 计算当前顶点的总高度和总坡度
+                float macroHeightVariance;
+                MacroWaveTransport transport;
                 WaveResult waves = EvaluateWaterWaves(
                     positionOS.xz,
                     _Time.y,
-                    macroParameters
+                    macroParameters,
+                    macroHeightVariance,
+                    transport
                 );
 
                 positionOS.y += waves.height;
@@ -166,6 +177,9 @@ Shader "Custom/FirstShader"
 
                 // 传递宏观坡度
                 OUT.macroSlope = float2(waves.dhdx, waves.dhdz);
+                OUT.macroHeightData = float2(waves.height, macroHeightVariance);
+                OUT.macroDisplacement = transport.displacement;
+                OUT.macroDisplacementGradient = transport.gradient;
 
                 OUT.positionWS = TransformObjectToWorld(positionOS);
                 OUT.positionCS = TransformObjectToHClip(positionOS);
@@ -185,15 +199,29 @@ Shader "Custom/FirstShader"
                 microParameters.bendStrength = _MicroWaveBendStrength;
                 microParameters.packetStrength = _MicroWavePacketStrength;
 
-                float unresolvedMicroVariance;
+                MicroWaveVariance microVariance;
+                // 近似反向输运：让微波随宏观水平运动移动，并产生局部伸缩。
+                float transportInfluence = saturate(_MicroWaveTransportInfluence);
+                float2 microPosition = IN.positionOS - transportInfluence * IN.macroDisplacement;
                 WaveResult microWaves = EvaluateMicroWaves(
-                    IN.positionOS,
+                    microPosition,
                     microParameters,
                     _Time.y,
-                    unresolvedMicroVariance
+                    microVariance
                 );
+                TransformTransportedMicroSlope(IN.macroDisplacementGradient,
+                    transportInfluence, microWaves, microVariance);
 
                 float2 macroSlope = IN.macroSlope;
+                WaveResult macroWaves;
+                macroWaves.height = IN.macroHeightData.x;
+                macroWaves.dhdx = macroSlope.x;
+                macroWaves.dhdz = macroSlope.y;
+                float crestGain;
+                microWaves = ModulateMicroWavesByMacro(
+                    macroWaves, IN.macroHeightData.y, microWaves,
+                    _MicroWaveCrestInfluence, microVariance, crestGain
+                );
                 float2 microSlope = float2(
                     microWaves.dhdx,
                     microWaves.dhdz
@@ -229,7 +257,7 @@ Shader "Custom/FirstShader"
                 float3 normalDy = ddy(normalWS);
                 float normalVariance = (dot(normalDx, normalDx) + dot(normalDy, normalDy)) / 12.0;
                 float unresolvedVariance = _NormalSource == 0 || _NormalSource == 2
-                    ? unresolvedMicroVariance : 0.0;
+                    ? microVariance.slope : 0.0;
                 float roughnessSquared = _PerceptualRoughness * _PerceptualRoughness;
                 float filteredAlphaSquared = saturate(roughnessSquared * roughnessSquared
                     + min(0.5 * (normalVariance + unresolvedVariance), 0.06));
@@ -273,6 +301,12 @@ Shader "Custom/FirstShader"
                     screenUV,
                     macroParameters
                 );
+
+                // Mode 6: 宏观波对微波的强度调制，亮处细纹较强。
+                if(_DebugView > 5.5)
+                {
+                    return half4(crestGain.xxx, 1);
+                }
 
                 // Mode 5: 镜面高光可视化
                 if(_DebugView > 4.5)
