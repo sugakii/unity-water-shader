@@ -29,20 +29,6 @@ struct WaveResult
     float dhdz;
 };
 
-// 宏观波引起的水平运动，供片元阶段输运微波采样坐标。
-struct MacroWaveTransport
-{
-    float2 displacement;
-    float3 gradient; // 对称位移梯度：xx、xz、zz
-};
-
-// 微波过滤掉的高度与坡度方差，供后续调制和光照使用。
-struct MicroWaveVariance
-{
-    float height;
-    float slope;
-};
-
 // 用于记录计算菲利普斯波谱的参数
 struct SpectrumParameters
 {
