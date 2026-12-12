@@ -24,4 +24,18 @@ float GenerateRandomPhase(float2 gridIndex, float seed)
     return randomValue * 6.28318560718;
 }
 
+// 只散列稳定的波浪编号和种子，独立于宏观波浪的随机系统。
+float MicroWaveRandom(uint waveIndex, uint channel, float seed)
+{
+    uint value = waveIndex * 0x9E3779B9u ^ channel * 0x85EBCA6Bu ^ asuint(seed);
+    value ^= value >> 16;  // 右移 16 位恰好吧 32 位整数的高板部分对齐到低半部分
+    value *= 0x7FEB352Du;
+    value ^= value >> 15;  // 右移 15 位恰好错开一位，使第二次异或混合的位之间具有不同的对应关系
+    value *= 0x846CA68Bu;
+    value ^= value >> 16;  // 再次把高位信息混入低位
+
+    // 32 位整数右移 8 位后，保留高 24 位，取值为 0 ~ 2^24 - 1，再除以 2^24，就得到[0, 1)范围内的浮点数
+    return float(value >> 8) * (1.0 / 16777216.0);
+}
+
 #endif

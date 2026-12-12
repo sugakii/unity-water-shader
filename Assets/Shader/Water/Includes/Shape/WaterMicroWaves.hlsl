@@ -4,19 +4,12 @@
 #include "../Common/WaterConstants.hlsl"
 #include "WaterShapeTypes.hlsl"
 #include "WaterShapeConfig.hlsl"
+#include "WaterRandom.hlsl"
 
-// 只散列稳定的波浪编号和种子，独立于宏观波浪的随机系统。
-float MicroWaveRandom(uint waveIndex, uint channel, float seed)
-{
-    uint value = waveIndex * 0x9E3779B9u ^ channel * 0x85EBCA6Bu ^ asuint(seed);
-    value ^= value >> 16;
-    value *= 0x7FEB352Du;
-    value ^= value >> 15;
-    value *= 0x846CA68Bu;
-    value ^= value >> 16;
-    return float(value >> 8) * (1.0 / 16777216.0);
-}
+static const uint MICRO_WAVE_BAND_LOW = 0u;
+static const uint MICRO_WAVE_BAND_MID = 1u;
 
+// 计算波浪在当前位置、当前时刻的相位，并把参与运算时间限制在一个周期内
 float MicroWavePhase(float spatialPhase, float angularSpeed, float time, float offset)
 {
     float wrappedTime = time;
@@ -28,23 +21,40 @@ float MicroWavePhase(float spatialPhase, float angularSpeed, float time, float o
     return spatialPhase - angularSpeed * wrappedTime + offset;
 }
 
+// 分层随机采样，确保频率分布更加均匀且保留随机性
+// 完全随机采样可能导致频率聚集在某个区间，另一些区间却缺少波浪
 MicroWaveParameters GenerateMicroWaveParameters(uint waveIndex, MicroParameters parameters)
 {
     MicroWaveParameters wave;
+
+    // 分别得到当前波浪的频段和在该频段中的序号
     uint band = waveIndex / MICRO_WAVES_PER_BAND;
     uint bandIndex = waveIndex % MICRO_WAVES_PER_BAND;
+
+    // t = (i + r) / 4，得到插值
+    // 四组波各占一个区间，每组波又能在自己的区间内随机变化，频率均匀分布
     float frequencyT = (float(bandIndex) + MicroWaveRandom(waveIndex, 0u, parameters.randomSeed))
         / float(MICRO_WAVES_PER_BAND);
-    // 三个频段各四组波，高频段承担较少的坡度能量。
+
+    // 决定这组微波的频率倍率，插值范围从 -1 到 0 保证了频率倍率不会超过 4，处于一个合理的范围
     float frequencyRatio = exp2(lerp(-1.0, 0.0, frequencyT) + float(band));
-    float energyFraction = band == 0u ? 0.30 : (band == 1u ? 0.50 : 0.20);
+
+    // 决定所属频段分配多少坡度能量，低频占比 30%，中频占比 50%，高频占比 20%，避免高频无限制地增强法线
+    float energyFraction =
+        band == MICRO_WAVE_BAND_LOW ? 0.30 :
+        band == MICRO_WAVE_BAND_MID ? 0.50 :
+        0.20;
 
     float windLengthSq = dot(parameters.windDirection, parameters.windDirection);
     float2 windDirection = windLengthSq > 1e-8
         ? parameters.windDirection * rsqrt(windLengthSq) : float2(1.0, 0.0);
+
+    // 模乘置换，重排索引顺序，5 和 12 互质，保证方向区间被完整分配，同时改变分配顺序
     uint angleBin = (waveIndex * 5u) % MICRO_WAVE_COUNT;
     float angleT = (float(angleBin) + MicroWaveRandom(waveIndex, 1u, parameters.randomSeed))
         / float(MICRO_WAVE_COUNT);
+
+    // 偏转角控制在 -81° ~ 81° 间，防止偏转角超过 90°
     float angle = lerp(-WATER_PI * 0.45, WATER_PI * 0.45, angleT);
     float angleSin, angleCos;
     sincos(angle, angleSin, angleCos);
@@ -52,17 +62,29 @@ MicroWaveParameters GenerateMicroWaveParameters(uint waveIndex, MicroParameters 
         windDirection.x * angleCos - windDirection.y * angleSin,
         windDirection.x * angleSin + windDirection.y * angleCos
     );
+
     wave.frequency = parameters.frequency * frequencyRatio;
+
+    // 坡度与波数成正比，k = 2πf，因此坡度与频率成正比，这样会导致高配波对法线产生过强的影响
+    // Ai = A0 * √(Ei / 4) / ri，ki = 2πf0ri
+    // 将上述两个公式代入坡度公式 slope = Ai * ki，此时频率倍率被抵消了，也就是说坡度不受频率倍率的影响
+    // 通过这种方法，在同一频段配置下的不同频率波浪也可以拥有近似一致的坡度幅度
     wave.amplitude = parameters.amplitude * sqrt(energyFraction / float(MICRO_WAVES_PER_BAND))
         / frequencyRatio;
+
+    // 流速与频率开方的倒数成正比，因此要乘 rsqrt(frequencyRatio)
+    // 长波传播得更快，短波传播得更慢
     wave.flowSpeed = parameters.flowSpeed * rsqrt(frequencyRatio)
         * lerp(0.85, 1.15, MicroWaveRandom(waveIndex, 2u, parameters.randomSeed));
+
+    // 将随机数转换为弧度制
     wave.phaseOffset = 2.0 * WATER_PI * MicroWaveRandom(waveIndex, 3u, parameters.randomSeed);
     wave.bendPhaseOffset = 2.0 * WATER_PI * MicroWaveRandom(waveIndex, 4u, parameters.randomSeed);
     wave.packetPhaseOffset = 2.0 * WATER_PI * float2(
         MicroWaveRandom(waveIndex, 5u, parameters.randomSeed),
         MicroWaveRandom(waveIndex, 6u, parameters.randomSeed)
     );
+
     return wave;
 }
 
@@ -77,23 +99,38 @@ void AccumulateDirectionalMicroWave(
 )
 {
     float2 direction = wave.direction;
+
+    // 与波浪传播方向垂直的方向
     float2 transverse = float2(-direction.y, direction.x);
     float waveNumber = 2.0 * WATER_PI * wave.frequency;
     float angularSpeed = waveNumber * wave.flowSpeed;
 
+    // 使弯曲调制的空间频率比主体波浪低
     float bendWaveNumber = waveNumber * 0.15;
+
+    // 控制弯曲图案的形状变换比主体更慢
     float bendPhase = MicroWavePhase(
         bendWaveNumber * dot(positionOS, transverse),
-        angularSpeed * 0.09, time, wave.bendPhaseOffset
+        angularSpeed * 0.09,
+        time,
+        wave.bendPhaseOffset
     );
+
     float bendSin, bendCos;
     sincos(bendPhase, bendSin, bendCos);
+
+    // φ = φ0 + Bsin(φbend)
     float phase = MicroWavePhase(
-        waveNumber * dot(positionOS, direction), angularSpeed, time, wave.phaseOffset
+        waveNumber * dot(positionOS, direction),
+        angularSpeed,
+        time,
+        wave.phaseOffset
     ) + bendStrength * bendSin;
+
     float2 phaseGradient = waveNumber * direction
         + bendStrength * bendWaveNumber * bendCos * transverse;
 
+    // 利用两个低频调制相位，得到局部振幅包络
     float2 packetDirection = direction * 0.6 + transverse * 0.8;
     float2 packetGradientA = waveNumber * 0.11 * direction;
     float2 packetGradientB = waveNumber * 0.07 * packetDirection;
