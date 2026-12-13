@@ -38,4 +38,17 @@ float MicroWaveRandom(uint waveIndex, uint channel, float seed)
     return float(value >> 8) * (1.0 / 16777216.0);
 }
 
+// 涟漪使用独立的编号、代次和通道，不改变宏观与微波的随机序列。
+float RippleRandom(uint sourceIndex, uint generation, uint channel, float seed)
+{
+    uint value = sourceIndex * 0x9E3779B9u ^ generation * 0x85EBCA6Bu
+        ^ channel * 0xC2B2AE35u ^ asuint(seed);
+    value ^= value >> 16;
+    value *= 0x7FEB352Du;
+    value ^= value >> 15;
+    value *= 0x846CA68Bu;
+    value ^= value >> 16;
+    return float(value >> 8) * (1.0 / 16777216.0);
+}
+
 #endif

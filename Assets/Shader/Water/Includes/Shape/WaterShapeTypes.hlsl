@@ -36,7 +36,7 @@ struct MacroWaveTransport
     float3 gradient; // 对称位移梯度：xx、xz、zz
 };
 
-// 微波过滤掉的高度与坡度方差，供后续调制和光照使用。
+// 片元细节过滤掉的高度与坡度方差，供后续调制和光照使用。
 struct MicroWaveVariance
 {
     float height;
@@ -69,6 +69,19 @@ struct MicroParameters
     float flowSpeed;
     float bendStrength;
     float packetStrength;
+};
+
+// 自然涟漪的整体配置。area 为物体空间 XZ 中心与区域长宽。
+struct RippleParameters
+{
+    float amplitude;
+    float frequency;
+    float speed;
+    float lifetime;
+    float packetWidth;
+    float activity;
+    float randomSeed;
+    float4 area;
 };
 
 // 单组程序化微波的输入参数

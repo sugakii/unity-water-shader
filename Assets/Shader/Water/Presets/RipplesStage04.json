@@ -1,0 +1,17 @@
+{
+  "description": "Manual reference for stage/04-natural-ripples. Procedural normal detail only. Not loaded automatically.",
+  "inherits": "ReflectionsStage03.json",
+  "floats": {
+    "_RippleAmplitude": 0.012,
+    "_RippleFrequency": 2.2,
+    "_RippleSpeed": 0.45,
+    "_RippleLifetime": 4,
+    "_RipplePacketWidth": 0.24,
+    "_RippleActivity": 0.6,
+    "_DebugView": 0
+  },
+  "vectors": { "_RippleArea": [0, 0, 10, 10] },
+  "candidateSources": 8,
+  "coordinates": "Object-space XZ before macro transport. Center XZ and area size XZ.",
+  "disable": "Set _RippleAmplitude or _RippleActivity to 0."
+}

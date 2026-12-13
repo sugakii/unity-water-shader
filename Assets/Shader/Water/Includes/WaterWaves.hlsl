@@ -3,6 +3,24 @@
 
 #include "Shape/WaterMacroWaves.hlsl"
 #include "Shape/WaterMicroWaves.hlsl"
+#include "Shape/WaterRipples.hlsl"
+
+// 细节层统一整合微波与自然涟漪，两个求值模块各自维护算法。
+WaveResult EvaluateWaterDetails(
+    float2 positionOS, MicroParameters microParameters, RippleParameters rippleParameters,
+    float time, out MicroWaveVariance variance, out float2 rippleSlope)
+{
+    WaveResult result = EvaluateMicroWaves(positionOS, microParameters, time, variance);
+    MicroWaveVariance rippleVariance;
+    WaveResult ripples = EvaluateNaturalRipples(positionOS, rippleParameters, time, rippleVariance);
+    result.height += ripples.height;
+    result.dhdx += ripples.dhdx;
+    result.dhdz += ripples.dhdz;
+    variance.height += rippleVariance.height;
+    variance.slope += rippleVariance.slope;
+    rippleSlope = float2(ripples.dhdx, ripples.dhdz);
+    return result;
+}
 
 // 对 q=x-D(x,t) 的采样结果应用链式法则：gradient_x = J^T * gradient_q。
 void TransformTransportedMicroSlope(

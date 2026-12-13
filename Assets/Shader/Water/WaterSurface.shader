@@ -37,6 +37,15 @@ Shader "Custom/FirstShader"
         _MicroWaveCrestInfluence("Macro Crest Influence", Range(0, 1)) = 1.0
         _MicroWaveTransportInfluence("Macro Transport", Range(0, 1)) = 1.0
 
+        [Header(Natural Ripples)]
+        _RippleAmplitude("Ripple Amplitude", Range(0, 0.03)) = 0.012
+        _RippleFrequency("Ripple Frequency", Range(0.1, 8)) = 2.2
+        _RippleSpeed("Ripple Expansion Speed", Range(0, 2)) = 0.45
+        _RippleLifetime("Ripple Lifetime", Range(0.5, 10)) = 4
+        _RipplePacketWidth("Ripple Packet Width", Range(0.05, 1)) = 0.24
+        _RippleActivity("Ripple Activity", Range(0, 1)) = 0.6
+        _RippleArea("Ripple Area Center XZ And Size XZ", Vector) = (0, 0, 10, 10)
+
         // 波数空间采样
         [Header(Spectrum Sampling)]
         _GridDeltaX("Grid Delta X", Float) = 0.5
@@ -48,7 +57,7 @@ Shader "Custom/FirstShader"
 
         // 调试可视化
         [Header(Debug)]
-        [IntRange] _DebugView("Debug View", Range(0, 10)) = 0
+        [IntRange] _DebugView("Debug View", Range(0, 11)) = 0
         _SlopeDebugScale("Slope Debug Scale", Float) = 2
 
         // 反射与镜面高光
@@ -69,7 +78,7 @@ Shader "Custom/FirstShader"
         [Enum(Phong, 0, BlinnPhong, 1, CookTorrance, 2)]
         _SpecularModel("Specular Model", Integer) = 0
 
-        [Enum(Combined, 0, MacroOnly, 1, MicroOnly, 2, Flat, 3)]
+        [Enum(Combined, 0, MacroOnly, 1, DetailOnly, 2, Flat, 3)]
         _NormalSource("Normal Source", Integer) = 0
     }
 
@@ -144,6 +153,13 @@ Shader "Custom/FirstShader"
                 float _MicroWavePacketStrength;
                 float _MicroWaveCrestInfluence;
                 float _MicroWaveTransportInfluence;
+                float _RippleAmplitude;
+                float _RippleFrequency;
+                float _RippleSpeed;
+                float _RippleLifetime;
+                float _RipplePacketWidth;
+                float _RippleActivity;
+                float4 _RippleArea;
 
                 float _GridDeltaX;
                 float _GridDeltaZ;
@@ -223,15 +239,28 @@ Shader "Custom/FirstShader"
                 microParameters.bendStrength = _MicroWaveBendStrength;
                 microParameters.packetStrength = _MicroWavePacketStrength;
 
+                RippleParameters rippleParameters;
+                rippleParameters.amplitude = _RippleAmplitude;
+                rippleParameters.frequency = _RippleFrequency;
+                rippleParameters.speed = _RippleSpeed;
+                rippleParameters.lifetime = _RippleLifetime;
+                rippleParameters.packetWidth = _RipplePacketWidth;
+                rippleParameters.activity = _RippleActivity;
+                rippleParameters.randomSeed = _RandomSeed;
+                rippleParameters.area = _RippleArea;
+
                 MicroWaveVariance microVariance;
                 // 近似反向输运：让微波随宏观水平运动移动，并产生局部伸缩。
                 float transportInfluence = saturate(_MicroWaveTransportInfluence);
                 float2 microPosition = IN.positionOS - transportInfluence * IN.macroDisplacement;
-                WaveResult microWaves = EvaluateMicroWaves(
+                float2 rippleSlope;
+                WaveResult microWaves = EvaluateWaterDetails(
                     microPosition,
                     microParameters,
+                    rippleParameters,
                     _Time.y,
-                    microVariance
+                    microVariance,
+                    rippleSlope
                 );
                 TransformTransportedMicroSlope(IN.macroDisplacementGradient,
                     transportInfluence, microWaves, microVariance);
@@ -335,6 +364,8 @@ Shader "Custom/FirstShader"
                     macroParameters
                 );
 
+                // Mode 11: 自然涟漪坡度，输运坐标中的局部值。
+                if (_DebugView > 10.5) return half4(saturate(length(rippleSlope) * 12.0).xxx, 1);
                 // Mode 10: 当前相机是否有可用的平面倒影。
                 if (_DebugView > 9.5) return half4(_WaterPlanarValid.xxx, 1);
                 // Mode 9: RGB 透射率。
