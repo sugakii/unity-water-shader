@@ -7,6 +7,7 @@
 #include "Appearance/WaterSpecular.hlsl"
 #include "Appearance/WaterRefraction.hlsl"
 #include "Appearance/WaterAbsorption.hlsl"
+#include "Appearance/WaterFoam.hlsl"
 
 // 水体所呈现出来的效果由水体基础颜色、环境颜色和镜面反射高光三者共同作用产生
 WaterColorResult EvaluateWaterAppearance(
@@ -14,7 +15,9 @@ WaterColorResult EvaluateWaterAppearance(
     float3 viewDirWS,
     float3 positionWS,
     float2 screenUV,
-    WaterColorParameters parameters
+    WaterColorParameters parameters,
+    WaterFoamSurface foamSurface,
+    float time
 )
 {
     WaterColorResult result;
@@ -76,11 +79,12 @@ WaterColorResult EvaluateWaterAppearance(
     result.opticalDepth = 0.0;
     result.refractionAccepted = 0.0;
     result.transmittance = 1.0;
+    WaterDepthSample depth = SampleWaterDepth(screenUV);
     if (parameters.refractionEnabled > 0.5)
     {
         WaterRefractionResult refraction = EvaluateWaterRefraction(
             screenUV, positionWS, normalWS, parameters.refractionStrength,
-            parameters.refractionFadeDepth, parameters.refractionDepthMargin);
+            parameters.refractionFadeDepth, parameters.refractionDepthMargin, depth);
         half3 transmission = lerp(refraction.color, waterColor, alpha);
         if (parameters.absorptionEnabled > 0.5)
         {
@@ -97,6 +101,11 @@ WaterColorResult EvaluateWaterAppearance(
         result.refractionAccepted = refraction.acceptedOffset;
     }
 
+    WaterFoamResult foam = EvaluateWaterFoam(positionWS, depth, foamSurface, parameters.foam, time);
+    result.finalColor = CompositeWaterFoam(result.finalColor, foam, parameters.foam.color, lighting);
+    result.foamCoverage = foam.coverage;
+    result.shoreFoam = foam.shoreline;
+    result.crestFoam = foam.crest;
     return result;
 }
 

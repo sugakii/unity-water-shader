@@ -2,7 +2,7 @@
 #define WATER_REFRACTION_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+#include "WaterDepth.hlsl"
 
 struct WaterRefractionResult
 {
@@ -12,30 +12,14 @@ struct WaterRefractionResult
     float acceptedOffset;
 };
 
-float WaterSceneEyeDepth(float rawDepth)
-{
-    return unity_OrthoParams.w > 0.5
-        ? LinearDepthToEyeDepth(rawDepth)
-        : LinearEyeDepth(rawDepth, _ZBufferParams);
-}
-
-bool WaterHasSceneDepth(float rawDepth)
-{
-    #if UNITY_REVERSED_Z
-        return rawDepth > 1e-6;
-    #else
-        return rawDepth < 0.999999;
-    #endif
-}
-
 // 屏幕空间近似折射。深度检查只允许采样水面后方的不透明物体。
 WaterRefractionResult EvaluateWaterRefraction(
     float2 screenUV, float3 positionWS, float3 normalWS,
-    float strength, float fadeDepth, float depthMargin)
+    float strength, float fadeDepth, float depthMargin, WaterDepthSample baseDepth)
 {
     WaterRefractionResult result;
     float waterEyeDepth = -TransformWorldToView(positionWS).z;
-    float baseRawDepth = SampleSceneDepth(screenUV);
+    float baseRawDepth = baseDepth.raw;
     float baseGap = max(WaterSceneEyeDepth(baseRawDepth) - waterEyeDepth, 0.0);
     float depthFade = saturate(baseGap / max(fadeDepth, 1e-4));
 
@@ -61,10 +45,8 @@ WaterRefractionResult EvaluateWaterRefraction(
 
     // 重建采样位置，用于下一阶段的光程与吸收。
     float chosenDepth = accepted ? candidateRawDepth : baseRawDepth;
-    #if !UNITY_REVERSED_Z
-        chosenDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, chosenDepth);
-    #endif
-    float3 backgroundWS = ComputeWorldSpacePosition(result.uv, chosenDepth, UNITY_MATRIX_I_VP);
+    float3 backgroundWS = accepted ? ReconstructWaterBackground(result.uv, chosenDepth)
+        : baseDepth.positionWS;
     result.opticalDepth = WaterHasSceneDepth(accepted ? candidateRawDepth : baseRawDepth)
         && baseGap > margin ? min(length(backgroundWS - positionWS), 100.0) : 0.0;
     return result;

@@ -46,6 +46,17 @@ Shader "Custom/FirstShader"
         _RippleActivity("Ripple Activity", Range(0, 1)) = 0.6
         _RippleArea("Ripple Area Center XZ And Size XZ", Vector) = (0, 0, 10, 10)
 
+        [Header(Surface Foam)]
+        _FoamColor("Foam Color", Color) = (0.9, 0.97, 1, 1)
+        _FoamShoreStrength("Shore Foam Strength", Range(0, 1)) = 0.9
+        _FoamShoreWidth("Shore Contact Distance", Range(0, 2)) = 0.6
+        _FoamCrestStrength("Crest Foam Strength", Range(0, 1)) = 0.75
+        _FoamCrestHeight("Minimum Crest Height Above Mean", Float) = 0.2
+        _FoamCrestHeightFade("Crest Height Transition", Float) = 0.12
+        _FoamCrestCurvature("Crest Curvature Threshold", Range(0, 3)) = 0.65
+        _FoamPatchScale("Foam Pattern Scale", Range(0.5, 12)) = 5
+        _FoamFlowSpeed("Foam Drift Speed", Range(0, 0.5)) = 0.08
+
         // 波数空间采样
         [Header(Spectrum Sampling)]
         _GridDeltaX("Grid Delta X", Float) = 0.5
@@ -57,7 +68,7 @@ Shader "Custom/FirstShader"
 
         // 调试可视化
         [Header(Debug)]
-        [IntRange] _DebugView("Debug View", Range(0, 11)) = 0
+        [IntRange] _DebugView("Debug View", Range(0, 14)) = 0
         _SlopeDebugScale("Slope Debug Scale", Float) = 2
 
         // 反射与镜面高光
@@ -128,6 +139,7 @@ Shader "Custom/FirstShader"
                 float2 macroHeightData : TEXCOORD3; // 宏观位移高度、高度方差
                 float2 macroDisplacement : TEXCOORD4;
                 float3 macroDisplacementGradient : TEXCOORD5;
+                float2 macroCrestData : TEXCOORD6;
             };
 
             CBUFFER_START(UnityPerMaterial)
@@ -160,6 +172,15 @@ Shader "Custom/FirstShader"
                 float _RipplePacketWidth;
                 float _RippleActivity;
                 float4 _RippleArea;
+                float4 _FoamColor;
+                float _FoamShoreStrength;
+                float _FoamShoreWidth;
+                float _FoamCrestStrength;
+                float _FoamCrestHeight;
+                float _FoamCrestHeightFade;
+                float _FoamCrestCurvature;
+                float _FoamPatchScale;
+                float _FoamFlowSpeed;
 
                 float _GridDeltaX;
                 float _GridDeltaZ;
@@ -202,12 +223,14 @@ Shader "Custom/FirstShader"
                 // 计算当前顶点的总高度和总坡度
                 float macroHeightVariance;
                 MacroWaveTransport transport;
+                float2 macroCrestData;
                 WaveResult waves = EvaluateWaterWaves(
                     positionOS.xz,
                     _Time.y,
                     macroParameters,
                     macroHeightVariance,
-                    transport
+                    transport,
+                    macroCrestData
                 );
 
                 positionOS.y += waves.height;
@@ -220,6 +243,7 @@ Shader "Custom/FirstShader"
                 OUT.macroHeightData = float2(waves.height, macroHeightVariance);
                 OUT.macroDisplacement = transport.displacement;
                 OUT.macroDisplacementGradient = transport.gradient;
+                OUT.macroCrestData = macroCrestData;
 
                 OUT.positionWS = TransformObjectToWorld(positionOS);
                 OUT.positionCS = TransformObjectToHClip(positionOS);
@@ -354,6 +378,22 @@ Shader "Custom/FirstShader"
                 macroParameters.absorptionEnabled = _AbsorptionEnabled;
                 macroParameters.extinction = _WaterExtinction.xyz;
                 macroParameters.deepWaterColor = _DeepWaterColor.rgb;
+                macroParameters.foam.color = _FoamColor.rgb;
+                macroParameters.foam.shoreStrength = _FoamShoreStrength;
+                macroParameters.foam.shoreWidth = _FoamShoreWidth;
+                macroParameters.foam.crestStrength = _FoamCrestStrength;
+                macroParameters.foam.crestHeight = _FoamCrestHeight;
+                macroParameters.foam.crestHeightFade = _FoamCrestHeightFade;
+                macroParameters.foam.crestCurvature = _FoamCrestCurvature;
+                macroParameters.foam.patchScale = _FoamPatchScale;
+                macroParameters.foam.flowSpeed = _FoamFlowSpeed;
+                macroParameters.foam.flowDirection = _WindDirection.xy;
+                macroParameters.foam.randomSeed = _RandomSeed;
+
+                WaterFoamSurface foamSurface;
+                foamSurface.detailPositionOS = microPosition;
+                foamSurface.macroHeight = IN.macroHeightData.x;
+                foamSurface.crestData = IN.macroCrestData;
 
                 // 统一计算水面颜色
                 WaterColorResult result = EvaluateWaterAppearance(
@@ -361,9 +401,15 @@ Shader "Custom/FirstShader"
                     viewDirWS,
                     IN.positionWS,
                     screenUV,
-                    macroParameters
+                    macroParameters,
+                    foamSurface,
+                    _Time.y
                 );
 
+                // Modes 12-14: 总泡沫覆盖、岸边条件与浪尖条件。
+                if (_DebugView > 13.5) return half4(result.crestFoam.xxx, 1);
+                if (_DebugView > 12.5) return half4(result.shoreFoam.xxx, 1);
+                if (_DebugView > 11.5) return half4(result.foamCoverage.xxx, 1);
                 // Mode 11: 自然涟漪坡度，输运坐标中的局部值。
                 if (_DebugView > 10.5) return half4(saturate(length(rippleSlope) * 12.0).xxx, 1);
                 // Mode 10: 当前相机是否有可用的平面倒影。

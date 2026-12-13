@@ -12,11 +12,13 @@ WaveResult EvaluateMacroWaves(
     float time,
     MacroParameters parameters,
     out float heightVariance,
-    out MacroWaveTransport transport
+    out MacroWaveTransport transport,
+    out float2 crestData
 )
 {
     heightVariance = 0.0;
     transport = (MacroWaveTransport)0;
+    crestData = 0.0;
     float strainBound = 0.0;
     MacroWaveParameters waves[WAVE_COUNT];
     int count = 0;
@@ -77,6 +79,10 @@ WaveResult EvaluateMacroWaves(
         MacroWaveParameters wave = waves[waveIndex];
         float phase = CalculateWavePhase(positionOS, wave, time);
         WaveResult waveResult = CalculateWaveFromPhase(wave, phase);
+        float kSquared = wave.waveNumber * wave.waveNumber;
+        crestData.x += kSquared * waveResult.height;
+        float curvatureAmplitude = kSquared * wave.amplitude;
+        crestData.y += 0.5 * curvatureAmplitude * curvatureAmplitude;
 
         // h=A sin(phase) 对应水平轨道位移 D=A cos(phase)*direction。
         transport.displacement += wave.amplitude * cos(phase) * wave.direction;
@@ -97,6 +103,13 @@ WaveResult EvaluateMacroWaves(
     transport.displacement *= transportScale;
     transport.gradient *= transportScale;
     return total;
+}
+
+WaveResult EvaluateMacroWaves(float2 positionOS, float time, MacroParameters parameters,
+    out float heightVariance, out MacroWaveTransport transport)
+{
+    float2 crestData;
+    return EvaluateMacroWaves(positionOS, time, parameters, heightVariance, transport, crestData);
 }
 
 WaveResult EvaluateMacroWaves(float2 positionOS, float time, MacroParameters parameters,

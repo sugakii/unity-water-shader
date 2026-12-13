@@ -1,0 +1,18 @@
+{
+  "description": "Manual reference for stage/05-shore-crest-foam. Surface foam only, without interactive splashes. Not loaded automatically.",
+  "inherits": "RipplesStage04.json",
+  "floats": {
+    "_FoamShoreStrength": 0.9,
+    "_FoamShoreWidth": 0.6,
+    "_FoamCrestStrength": 0.75,
+    "_FoamCrestHeight": 0.2,
+    "_FoamCrestHeightFade": 0.12,
+    "_FoamCrestCurvature": 0.65,
+    "_FoamPatchScale": 5,
+    "_FoamFlowSpeed": 0.08,
+    "_DebugView": 0
+  },
+  "colors": { "_FoamColor": [0.9, 0.97, 1, 1] },
+  "crestRule": "Macro displacement in world units must exceed the height threshold. Crest curvature proxy then selects convex wave tops. No separate wind-speed gate.",
+  "disable": "Set both _FoamShoreStrength and _FoamCrestStrength to 0."
+}

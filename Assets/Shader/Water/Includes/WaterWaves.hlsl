@@ -42,6 +42,13 @@ void TransformTransportedMicroSlope(
 
 WaveResult EvaluateWaterWaves(float2 positionOS, float time,
     MacroParameters macroParameters, out float heightVariance,
+    out MacroWaveTransport transport, out float2 crestData)
+{
+    return EvaluateMacroWaves(positionOS, time, macroParameters, heightVariance, transport, crestData);
+}
+
+WaveResult EvaluateWaterWaves(float2 positionOS, float time,
+    MacroParameters macroParameters, out float heightVariance,
     out MacroWaveTransport transport)
 {
     return EvaluateMacroWaves(positionOS, time, macroParameters, heightVariance, transport);
