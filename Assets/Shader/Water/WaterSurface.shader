@@ -16,6 +16,11 @@ Shader "Custom/FirstShader"
         _RefractionFadeDepth("Refraction Shallow Fade", Float) = 0.5
         _RefractionDepthMargin("Refraction Depth Margin", Float) = 0.02
 
+        [Header(Depth And Absorption)]
+        [Toggle] _AbsorptionEnabled("Depth Absorption Enabled", Float) = 1
+        _WaterExtinction("RGB Extinction Per World Unit", Vector) = (0.45, 0.16, 0.08, 0)
+        _DeepWaterColor("Deep Water Scattering Color", Color) = (0.02, 0.16, 0.20, 1)
+
         // 波浪频谱生成
         [Header(Wave Simulation)]
         _WindDirection("Wind Direction", Vector) = (1, 0, 0, 0)
@@ -43,7 +48,7 @@ Shader "Custom/FirstShader"
 
         // 调试可视化
         [Header(Debug)]
-        [IntRange] _DebugView("Debug View", Range(0, 8)) = 0
+        [IntRange] _DebugView("Debug View", Range(0, 9)) = 0
         _SlopeDebugScale("Slope Debug Scale", Float) = 2
 
         // 反射与镜面高光
@@ -120,6 +125,9 @@ Shader "Custom/FirstShader"
                 float _RefractionStrength;
                 float _RefractionFadeDepth;
                 float _RefractionDepthMargin;
+                float _AbsorptionEnabled;
+                float4 _WaterExtinction;
+                float4 _DeepWaterColor;
 
                 float4 _WindDirection;
                 float _WindSpeed;
@@ -306,6 +314,9 @@ Shader "Custom/FirstShader"
                 macroParameters.refractionStrength = _RefractionStrength;
                 macroParameters.refractionFadeDepth = _RefractionFadeDepth;
                 macroParameters.refractionDepthMargin = _RefractionDepthMargin;
+                macroParameters.absorptionEnabled = _AbsorptionEnabled;
+                macroParameters.extinction = _WaterExtinction.xyz;
+                macroParameters.deepWaterColor = _DeepWaterColor.rgb;
 
                 // 统一计算水面颜色
                 WaterColorResult result = EvaluateWaterAppearance(
@@ -316,6 +327,8 @@ Shader "Custom/FirstShader"
                     macroParameters
                 );
 
+                // Mode 9: RGB 透射率。
+                if (_DebugView > 8.5) return half4(result.transmittance, 1);
                 // Mode 8: 折射采样是否通过深度保护。
                 if (_DebugView > 7.5) return half4(result.refractionAccepted.xxx, 1);
                 // Mode 7: 水中光程，5 米映射为白色。

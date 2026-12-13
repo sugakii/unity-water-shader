@@ -6,6 +6,7 @@
 #include "Appearance/WaterFresnel.hlsl"
 #include "Appearance/WaterSpecular.hlsl"
 #include "Appearance/WaterRefraction.hlsl"
+#include "Appearance/WaterAbsorption.hlsl"
 
 // 水体所呈现出来的效果由水体基础颜色、环境颜色和镜面反射高光三者共同作用产生
 WaterColorResult EvaluateWaterAppearance(
@@ -72,12 +73,21 @@ WaterColorResult EvaluateWaterAppearance(
     result.finalColor = half4(finalColor * alpha, alpha);
     result.opticalDepth = 0.0;
     result.refractionAccepted = 0.0;
+    result.transmittance = 1.0;
     if (parameters.refractionEnabled > 0.5)
     {
         WaterRefractionResult refraction = EvaluateWaterRefraction(
             screenUV, positionWS, normalWS, parameters.refractionStrength,
             parameters.refractionFadeDepth, parameters.refractionDepthMargin);
         half3 transmission = lerp(refraction.color, waterColor, alpha);
+        if (parameters.absorptionEnabled > 0.5)
+        {
+            result.transmittance = CalculateWaterTransmittance(
+                refraction.opticalDepth, parameters.extinction);
+            half3 inScattering = parameters.deepWaterColor * lighting;
+            transmission = CalculateWaterTransmission(
+                refraction.color, inScattering, result.transmittance);
+        }
         half3 composed = lerp(transmission, result.environmentColor, result.fresnel)
             + result.specularContribution;
         result.finalColor = half4(composed, 1);

@@ -24,6 +24,9 @@ struct WaterColorParameters
     float refractionStrength;
     float refractionFadeDepth;
     float refractionDepthMargin;
+    float absorptionEnabled;
+    float3 extinction;
+    half3 deepWaterColor;
 
     // 镜面高光模型选择
     int specularModel;
@@ -38,6 +41,7 @@ struct WaterColorResult
     float fresnel;
     float opticalDepth;
     float refractionAccepted;
+    float3 transmittance;
 };
 
 #endif

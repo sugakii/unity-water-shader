@@ -1,0 +1,34 @@
+{
+  "description": "Manual material reference for stage/02-depth-absorption. Not loaded automatically.",
+  "shader": "Custom/FirstShader",
+  "requiredURP": { "opaqueTexture": true, "depthTexture": true },
+  "floats": {
+    "_RefractionEnabled": 1,
+    "_RefractionStrength": 0.035,
+    "_RefractionFadeDepth": 0.5,
+    "_RefractionDepthMargin": 0.02,
+    "_AbsorptionEnabled": 1,
+    "_MicroWaveAmplitude": 0.018,
+    "_MicroWaveFrequency": 1.1,
+    "_MicroWaveFlowSpeed": 0.35,
+    "_MicroWaveBendStrength": 1.1,
+    "_MicroWavePacketStrength": 1,
+    "_MicroWaveCrestInfluence": 0.65,
+    "_MicroWaveTransportInfluence": 1,
+    "_WindSpeed": 20,
+    "_SpectrumStrength": 0.00125,
+    "_GridDeltaX": 0.5,
+    "_GridDeltaZ": 0.5,
+    "_RandomSeed": 2,
+    "_PerceptualRoughness": 0.1,
+    "_WaterF0": 0.020373,
+    "_SpecularStrength": 1,
+    "_DebugView": 0
+  },
+  "integers": { "_SpecularModel": 2, "_NormalSource": 0 },
+  "vectors": {
+    "_WaterExtinction": [0.45, 0.16, 0.08, 0],
+    "_WindDirection": [1, 1, 0, 0]
+  },
+  "colors": { "_DeepWaterColor": [0.02, 0.16, 0.20, 1] }
+}
