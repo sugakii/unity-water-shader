@@ -10,6 +10,12 @@ Shader "Custom/FirstShader"
         [Header(Lighting)]
         _AmbientColor("Ambient Color", Color) = (0.08, 0.12, 0.18, 1)  // 环境光
 
+        [Header(Refraction)]
+        [Toggle] _RefractionEnabled("Refraction Enabled", Float) = 1
+        _RefractionStrength("Refraction Strength", Range(0, 0.15)) = 0.035
+        _RefractionFadeDepth("Refraction Shallow Fade", Float) = 0.5
+        _RefractionDepthMargin("Refraction Depth Margin", Float) = 0.02
+
         // 波浪频谱生成
         [Header(Wave Simulation)]
         _WindDirection("Wind Direction", Vector) = (1, 0, 0, 0)
@@ -37,7 +43,7 @@ Shader "Custom/FirstShader"
 
         // 调试可视化
         [Header(Debug)]
-        [IntRange] _DebugView("Debug View", Range(0, 6)) = 0
+        [IntRange] _DebugView("Debug View", Range(0, 8)) = 0
         _SlopeDebugScale("Slope Debug Scale", Float) = 2
 
         // 反射与镜面高光
@@ -75,7 +81,7 @@ Shader "Custom/FirstShader"
 
             // Blend 用来判断当前物体是否要与屏幕上已存在的颜色混合
             // ZWrite 决定当前物体通过深度测试之后，是否要把自己的深度写入深度缓冲区，关闭之后可以避免一个透明物体遮挡后续透明物体
-            Blend SrcAlpha OneMinusSrcAlpha
+            Blend One OneMinusSrcAlpha
             ZWrite Off
 
             HLSLPROGRAM
@@ -110,6 +116,10 @@ Shader "Custom/FirstShader"
                 float4 _BaseColor;
 
                 float4 _AmbientColor;
+                float _RefractionEnabled;
+                float _RefractionStrength;
+                float _RefractionFadeDepth;
+                float _RefractionDepthMargin;
 
                 float4 _WindDirection;
                 float _WindSpeed;
@@ -292,6 +302,10 @@ Shader "Custom/FirstShader"
                 macroParameters.environmentOcclusion = _EnvironmentOcclusion;
 
                 macroParameters.specularModel = _SpecularModel;
+                macroParameters.refractionEnabled = _RefractionEnabled;
+                macroParameters.refractionStrength = _RefractionStrength;
+                macroParameters.refractionFadeDepth = _RefractionFadeDepth;
+                macroParameters.refractionDepthMargin = _RefractionDepthMargin;
 
                 // 统一计算水面颜色
                 WaterColorResult result = EvaluateWaterAppearance(
@@ -301,6 +315,11 @@ Shader "Custom/FirstShader"
                     screenUV,
                     macroParameters
                 );
+
+                // Mode 8: 折射采样是否通过深度保护。
+                if (_DebugView > 7.5) return half4(result.refractionAccepted.xxx, 1);
+                // Mode 7: 水中光程，5 米映射为白色。
+                if (_DebugView > 6.5) return half4(saturate(result.opticalDepth / 5.0).xxx, 1);
 
                 // Mode 6: 宏观波对微波的强度调制，亮处细纹较强。
                 if(_DebugView > 5.5)
