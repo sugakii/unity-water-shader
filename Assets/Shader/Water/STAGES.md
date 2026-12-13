@@ -35,4 +35,35 @@
 
 阶段 01 与 02 的默认参数在 Shader 中，开发现场的微波材质参数延续上一轮最终值。Presets/OpticsStage02.json 记录本次预览参数，可用于后续复现，代码不会自动加载该文件。
 
-后续阶段依次推进环境反射、自然涟漪、非交互泡沫与水花、阳光碎闪及性能评估。外部物体入水、碰撞、浮力与交互波纹仍留到下一轮。
+阶段 03 已实现可选平面反射、环境贴图回退与反射探针混合 / 盒投影变体，对应分支 stage/03-environment-reflections。
+
+- Runtime/WaterPlanarReflectionMath.cs 负责反射矩阵与裁剪平面计算。
+- Runtime/WaterPlanarReflection.cs 负责相机、HDR 纹理、刷新节流、按相机绑定与资源释放。
+- Appearance/WaterPlanarReflection.hlsl 负责平面倒影采样、法线扰动、粗糙度 mip 与屏幕边缘回退。
+- WaterEnvironment.hlsl 整合天空盒 / 探针与平面倒影。WaterAppearance.hlsl 继续负责 Fresnel 和最终颜色合成，新增组件不修改光吸收与波浪算法。
+- Editor/WaterReflectionSetup.cs 只提供配置菜单。选择水面后，执行 Tools > Water > Enable Planar Reflection 即可添加组件。也可以手动添加 WaterPlanarReflection。
+- Shader 中 Planar Reflection Strength 为 0 时使用天空盒 / 探针路径。缺少组件、采集失败、相机在水下或不支持的相机也会回退。
+- Debug View 10 显示当前相机是否有有效的平面倒影。Debug View 4 继续显示最终参与合成的反射颜色。
+- 视线方向统一使用 URP 的 GetWorldSpaceNormalizeViewDir，修正正交相机原先被当作透视相机处理的问题。
+
+默认每个受支持相机以 30 Hz、半分辨率采集，最长边限制为 1024。反射相机关闭后处理、阴影、MSAA、Opaque Texture 与 Depth Texture。游戏视图默认采集 Camera.main，也可以在组件中指定相机。编辑模式下预览 Camera.main 与当前 Scene View，相机各自保存一份 HDR 纹理。
+
+采集使用 UniversalRenderPipeline.SingleCameraRequest，并在渲染循环外通过 RenderPipeline.SubmitRenderRequest 发起。beginCameraRendering 只负责绑定已有纹理，不递归渲染。镜像相机隐藏且关闭自身自动渲染，水面 Renderer 在采集期间临时排除，GL.invertCulling 与 Renderer 状态在 finally 中恢复。
+
+阶段 03 的 Unity MCP 测试使用临时红色 / 黄色物体验证倒影方向与法线扰动。5 组 HDR 场景覆盖透视、正交、倾斜平面、水下回退、组件禁用回退，所有像素为有限值。测试确认无关 MaterialPropertyBlock 属性保留、分辨率上限生效，以及禁用后反射相机和 RenderTexture 均释放。另有 500 组反射矩阵数值检查，覆盖平面点不变、两次反射恢复原点和有符号距离翻转。测试过程发现的纹理 Y 翻转与组件初始化问题已修正。
+
+阶段 03 仍有以下限制。
+
+- 以物体局部 XZ 的平均平面为反射面，宏观起伏通过微观 / 宏观最终法线扰动倒影近似。它不是完整的起伏水面光线追踪。
+- 粗糙度使用普通 mip 近似，不是 GGX 卷积预过滤。反射阴影关闭可能使倒影中的受阴影物体偏亮。
+- 平面反射增加场景渲染成本。节流、相机分辨率上限和 Reflection Layers 可控，但尚未完成目标硬件 GPU 毫秒预算验收。
+- MaterialPropertyBlock 为每个水面 / 相机绑定纹理，可能影响该 Renderer 的 SRP Batcher 路径，需要后续性能阶段衡量。
+- 当前不支持 XR、多层水面的互相反射与水下倒影。游戏运行默认只为指定相机采集，相机堆叠和分屏需单独配置 / 验收。
+- 反射缓存会随采集更新，快速移动时可能有最多一个采集间隔的延迟。平均水面裁剪也可能省略低于平面的局部波峰附近物体。
+
+组件附加在本地场景中用于预览，场景文件继续不上传。其他机器检出阶段 03 后，需要通过配置菜单附加组件。Presets/ReflectionsStage03.json 记录默认采集与材质设置，不会自动加载。
+
+接口参考 Unity 6 RenderPipeline.SubmitRenderRequest 文档。
+https://docs.unity.com/en-us/engine/6000.0/script-reference/unityengine/rendering/renderpipeline/submitrenderrequest
+
+后续阶段推进自然涟漪、非交互泡沫与水花、阳光碎闪及性能评估。外部物体入水、碰撞、浮力与交互波纹仍留到下一轮。

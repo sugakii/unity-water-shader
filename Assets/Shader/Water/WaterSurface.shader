@@ -48,13 +48,15 @@ Shader "Custom/FirstShader"
 
         // 调试可视化
         [Header(Debug)]
-        [IntRange] _DebugView("Debug View", Range(0, 9)) = 0
+        [IntRange] _DebugView("Debug View", Range(0, 10)) = 0
         _SlopeDebugScale("Slope Debug Scale", Float) = 2
 
         // 反射与镜面高光
         [Header(Environment Reflection)]
         _PerceptualRoughness("Perceptual Roughness", Range(0, 1)) = 0.10
         _EnvironmentOcclusion("Environment Occlusion", Range(0, 1)) = 1
+        _PlanarReflectionStrength("Planar Reflection Strength", Range(0, 1)) = 1
+        _PlanarReflectionDistortion("Planar Reflection Distortion", Range(0, 0.1)) = 0.015
 
         [Header(Fresnel)]
         _WaterF0("Water F0", Range(0, 1)) = 0.020373
@@ -93,6 +95,8 @@ Shader "Custom/FirstShader"
 
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -153,6 +157,8 @@ Shader "Custom/FirstShader"
 
                 float _PerceptualRoughness;
                 float _EnvironmentOcclusion;
+                float _PlanarReflectionStrength;
+                float _PlanarReflectionDistortion;
 
                 float4 _SpecularColor;
                 float _SpecularStrength;
@@ -282,7 +288,7 @@ Shader "Custom/FirstShader"
                 float filteredRoughness = max(0.035, sqrt(sqrt(filteredAlphaSquared)));
 
                 // 顶点指向摄像机的方向向量
-                float3 viewDirWS = normalize(_WorldSpaceCameraPos - IN.positionWS);
+                float3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
 
                 // 将裁剪空间坐标转换成屏幕二维平面的坐标
                 float2 screenUV = GetNormalizedScreenSpaceUV(IN.positionCS);
@@ -308,6 +314,8 @@ Shader "Custom/FirstShader"
 
                 macroParameters.perceptualRoughness = filteredRoughness;
                 macroParameters.environmentOcclusion = _EnvironmentOcclusion;
+                macroParameters.planarReflectionStrength = _PlanarReflectionStrength;
+                macroParameters.planarReflectionDistortion = _PlanarReflectionDistortion;
 
                 macroParameters.specularModel = _SpecularModel;
                 macroParameters.refractionEnabled = _RefractionEnabled;
@@ -327,6 +335,8 @@ Shader "Custom/FirstShader"
                     macroParameters
                 );
 
+                // Mode 10: 当前相机是否有可用的平面倒影。
+                if (_DebugView > 9.5) return half4(_WaterPlanarValid.xxx, 1);
                 // Mode 9: RGB 透射率。
                 if (_DebugView > 8.5) return half4(result.transmittance, 1);
                 // Mode 8: 折射采样是否通过深度保护。

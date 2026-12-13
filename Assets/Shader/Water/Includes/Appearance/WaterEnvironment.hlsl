@@ -5,6 +5,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
 #include "WaterReflection.hlsl"
+#include "WaterPlanarReflection.hlsl"
 
 half3 CalculateWaterEnvironment(
     float3 normalWS,
@@ -12,7 +13,9 @@ half3 CalculateWaterEnvironment(
     float3 positionWS,
     float2 screenUV,
     float environmentPerceptualRoughness,
-    float environmentOcclusion
+    float environmentOcclusion,
+    float planarStrength,
+    float planarDistortion
 )
 {
     // viewDirWS 从水面指向摄像机
@@ -27,7 +30,8 @@ half3 CalculateWaterEnvironment(
         screenUV
     );
 
-    return environmentColor;
+    return EvaluateWaterPlanarReflection(environmentColor, positionWS, normalWS,
+        environmentPerceptualRoughness, environmentOcclusion, planarStrength, planarDistortion);
 }
 
 #endif

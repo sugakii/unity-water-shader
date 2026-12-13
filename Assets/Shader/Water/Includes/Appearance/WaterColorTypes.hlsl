@@ -19,6 +19,8 @@ struct WaterColorParameters
     // 环境反射参数
     float perceptualRoughness;
     float environmentOcclusion;
+    float planarReflectionStrength;
+    float planarReflectionDistortion;
 
     float refractionEnabled;
     float refractionStrength;

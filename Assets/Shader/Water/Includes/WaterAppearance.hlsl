@@ -35,7 +35,9 @@ WaterColorResult EvaluateWaterAppearance(
         positionWS,
         screenUV,
         parameters.perceptualRoughness,
-        parameters.environmentOcclusion
+        parameters.environmentOcclusion,
+        parameters.planarReflectionStrength,
+        parameters.planarReflectionDistortion
     );
 
     // Fresnel 反射比例

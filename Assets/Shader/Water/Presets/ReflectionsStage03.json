@@ -1,0 +1,16 @@
+{
+  "description": "Manual reference for stage/03-environment-reflections. Requires WaterPlanarReflection on the water MeshRenderer. Not loaded automatically.",
+  "inherits": "OpticsStage02.json",
+  "material": {
+    "_PlanarReflectionStrength": 1,
+    "_PlanarReflectionDistortion": 0.015
+  },
+  "component": {
+    "resolutionScale": 0.5,
+    "maximumSize": 1024,
+    "updatesPerSecond": 30,
+    "clipOffset": 0.03,
+    "reflectionLayers": -1,
+    "previewInSceneView": true
+  }
+}
