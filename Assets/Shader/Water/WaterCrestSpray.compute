@@ -1,0 +1,132 @@
+#pragma kernel DetectCrests
+#pragma kernel SimulateDrops
+
+#include "Includes/Shape/WaterMacroWaves.hlsl"
+
+// One persistent detector per patch. Each owns a fixed slice of the drop pool.
+struct Emitter
+{
+    float2 center;
+    float cooldown;
+    uint armed;
+    uint generation;
+    uint emitCount;
+};
+
+struct Drop
+{
+    float3 positionWS;
+    float radius;
+    float3 velocityWS;
+    float age;
+};
+
+RWStructuredBuffer<Emitter> _Emitters;
+RWStructuredBuffer<Drop> _Drops;
+float4x4 _WaterToWorld, _WorldToWater;
+float4 _Area; // min XZ, size XZ in object space
+float4 _Wind; // direction XY, speed, spectrum strength
+float2 _GridDelta;
+float _Seed, _WaveTime, _Step, _MinHeight, _LaunchSpeed, _Radius;
+uint _Cells, _DropsPerCell, _Reset;
+
+WaveResult Surface(float2 xz, out float2 motion)
+{
+    MacroParameters p;
+    p.windDirection = _Wind.xy;
+    p.windSpeed = _Wind.z;
+    p.spectrumStrength = _Wind.w;
+    p.deltaKx = _GridDelta.x;
+    p.deltaKz = _GridDelta.y;
+    p.randomSeed = _Seed;
+    float variance;
+    MacroWaveTransport transport;
+    return EvaluateMacroWaves(xz, _WaveTime, p, variance, transport, motion);
+}
+
+float HeightWS(float height)
+{
+    return height * length(mul((float3x3)_WaterToWorld, float3(0,1,0)));
+}
+
+[numthreads(64,1,1)]
+void DetectCrests(uint id : SV_DispatchThreadID)
+{
+    if (id >= _Cells * _Cells) return;
+    Emitter e = (Emitter)0;
+    if (_Reset == 0) e = _Emitters[id];
+    else e.armed = 1;
+    e.emitCount = 0;
+    e.cooldown = max(0.0, e.cooldown - _Step);
+
+    // Fixed jitter prevents a regular grid without changing the probe every frame.
+    float2 jitter = float2(MicroWaveRandom(id, 71, _Seed), MicroWaveRandom(id, 72, _Seed));
+    e.center = _Area.xy + (float2(id % _Cells, id / _Cells) + lerp(0.18, 0.82, jitter)) * _Area.zw / _Cells;
+    float2 motion;
+    WaveResult wave = Surface(e.center, motion);
+    float excess = HeightWS(wave.height) - _MinHeight;
+    if (excess < -0.015 || motion.y <= 0.0) e.armed = 1;
+    // One burst per crest. Speed affects launch intensity, never eligibility.
+    if (e.armed != 0 && excess > 0.0 && motion.y > 0.0 && e.cooldown <= 0.0)
+    {
+        e.generation++;
+        e.armed = 0;
+        e.cooldown = 0.85;
+        float intensity = saturate(excess * 6.0 + max(0.0, HeightWS(motion.x)) * 1.6);
+        e.emitCount = (uint)lerp(5.0, float(_DropsPerCell), intensity);
+    }
+    _Emitters[id] = e;
+}
+
+[numthreads(64,1,1)]
+void SimulateDrops(uint id : SV_DispatchThreadID)
+{
+    uint cell = id / _DropsPerCell;
+    if (cell >= _Cells * _Cells) return;
+    Emitter e = _Emitters[cell];
+    Drop d = (Drop)0;
+    if (_Reset == 0) d = _Drops[id];
+    float2 motion;
+    if (d.radius > 0.0)
+    {
+        d.age += _Step;
+        float drag = lerp(1.7, 0.35, saturate(d.radius / _Radius));
+        d.velocityWS *= exp(-drag * _Step);
+        d.velocityWS.y -= GRAVITY * _Step;
+        d.positionWS += d.velocityWS * _Step;
+        float3 local = mul(_WorldToWater, float4(d.positionWS, 1)).xyz;
+        if (d.age >= 0.8 || any(local.xz < _Area.xy) || any(local.xz > _Area.xy + _Area.zw))
+            d.radius = 0;
+        else if (local.y <= Surface(local.xz, motion).height)
+            d.radius = 0;
+    }
+    else if (id % _DropsPerCell < e.emitCount)
+    {
+        uint key = id + e.generation * 7919u;
+        float angle = 6.2831853 * MicroWaveRandom(key, 73, _Seed);
+        float2 radial = float2(cos(angle), sin(angle));
+        float2 xz = e.center;
+        // Keep one sample exactly on the qualifying crest, even during brief crossings.
+        if (id % _DropsPerCell != 0)
+            xz += radial * 0.09 * MicroWaveRandom(key, 74, _Seed);
+        WaveResult wave = Surface(xz, motion);
+        if (HeightWS(wave.height) > _MinHeight && motion.y > 0.0 &&
+            all(xz >= _Area.xy) && all(xz <= _Area.xy + _Area.zw))
+        {
+            float size = MicroWaveRandom(key, 75, _Seed);
+            d.radius = _Radius * lerp(0.32, 1.0, size * size);
+            d.age = 0;
+            d.positionWS = mul(_WaterToWorld, float4(xz.x, wave.height, xz.y, 1)).xyz;
+            d.positionWS.y += d.radius + 0.006;
+            float2 wind = _Wind.xy / max(length(_Wind.xy), 1e-5);
+            float2 lateral = wind * 0.42 + radial * lerp(0.18, 0.68, MicroWaveRandom(key, 76, _Seed))
+                - float2(wave.dhdx, wave.dhdz) * 0.6;
+            float3 sideways = mul((float3x3)_WaterToWorld, float3(lateral.x, 0, lateral.y));
+            float rise = max(0.0, HeightWS(motion.x));
+            float launch = lerp(0.48, 1.18, MicroWaveRandom(key, 77, _Seed));
+            d.velocityWS = sideways * _LaunchSpeed;
+            d.velocityWS.y = launch * _LaunchSpeed + rise;
+        }
+    }
+    _Drops[id] = d;
+}

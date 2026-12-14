@@ -12,14 +12,16 @@ WaveResult EvaluateMacroWaves(
     float time,
     MacroParameters parameters,
     out float heightVariance,
-    out MacroWaveTransport transport
+    out MacroWaveTransport transport,
+    out float2 crestMotion
 )
 {
+    // x 为瞬时上升速度，y 为负拉普拉斯（凸起为正）。未使用的输出可由编译器剔除。
+    crestMotion = 0.0;
     heightVariance = 0.0;
     transport = (MacroWaveTransport)0;
     float strainBound = 0.0;
-    MacroWaveParameters waves[WAVE_COUNT];
-    int count = 0;
+    WaveResult total = (WaveResult)0;
 
     SpectrumGridParameters grid;
     grid.deltaKx = max(parameters.deltaKx, 1e-6);
@@ -61,35 +63,24 @@ WaveResult EvaluateMacroWaves(
                 parameters.randomSeed
             );
 
-            waves[count] = wave;
-            count++;
+            float phase = CalculateWavePhase(positionOS, wave, time);
+            WaveResult waveResult = CalculateWaveFromPhase(wave, phase);
+            crestMotion.x -= wave.amplitude * sqrt(GRAVITY * wave.waveNumber) * cos(phase);
+            crestMotion.y += wave.waveNumber * wave.waveNumber * waveResult.height;
+
+            // h=A sin(phase) 对应水平轨道位移 D=A cos(phase)*direction。
+            transport.displacement += wave.amplitude * cos(phase) * wave.direction;
+            transport.gradient -= waveResult.height * wave.waveNumber * float3(
+                wave.direction.x * wave.direction.x,
+                wave.direction.x * wave.direction.y,
+                wave.direction.y * wave.direction.y
+            );
+
+            // 多个波浪叠加时，h = h1 + h2, 因此 ∂h / ∂x = (∂h1 / ∂x) + (∂h2 / ∂x)
+            total.height += waveResult.height;
+            total.dhdx += waveResult.dhdx;
+            total.dhdz += waveResult.dhdz;
         }
-    }
-
-    // 累加当前顶点受到的波浪影响
-    WaveResult total;
-    total.height = 0;
-    total.dhdx = 0;
-    total.dhdz = 0;
-
-    for (int waveIndex = 0; waveIndex < count; waveIndex++)
-    {
-        MacroWaveParameters wave = waves[waveIndex];
-        float phase = CalculateWavePhase(positionOS, wave, time);
-        WaveResult waveResult = CalculateWaveFromPhase(wave, phase);
-
-        // h=A sin(phase) 对应水平轨道位移 D=A cos(phase)*direction。
-        transport.displacement += wave.amplitude * cos(phase) * wave.direction;
-        transport.gradient -= waveResult.height * wave.waveNumber * float3(
-            wave.direction.x * wave.direction.x,
-            wave.direction.x * wave.direction.y,
-            wave.direction.y * wave.direction.y
-        );
-
-        // 多个波浪叠加时，h = h1 + h2, 因此 ∂h / ∂x = (∂h1 / ∂x) + (∂h2 / ∂x)
-        total.height += waveResult.height;
-        total.dhdx += waveResult.dhdx;
-        total.dhdz += waveResult.dhdz;
     }
 
     // 用全局波陡上界限制坐标变形，避免高强度频谱造成折叠。
@@ -97,6 +88,13 @@ WaveResult EvaluateMacroWaves(
     transport.displacement *= transportScale;
     transport.gradient *= transportScale;
     return total;
+}
+
+WaveResult EvaluateMacroWaves(float2 positionOS, float time, MacroParameters parameters,
+    out float heightVariance, out MacroWaveTransport transport)
+{
+    float2 crestMotion;
+    return EvaluateMacroWaves(positionOS, time, parameters, heightVariance, transport, crestMotion);
 }
 
 WaveResult EvaluateMacroWaves(float2 positionOS, float time, MacroParameters parameters,
