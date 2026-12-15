@@ -36,6 +36,14 @@ struct MacroWaveTransport
     float3 gradient; // 对称位移梯度：xx、xz、zz
 };
 
+// Unscaled orbital velocity and local crest shape, in surface coordinates.
+struct CrestMotion
+{
+    float3 velocity;
+    float convexity;
+    float compression;
+};
+
 // 片元细节过滤掉的高度与坡度方差，供后续调制和光照使用。
 struct MicroWaveVariance
 {

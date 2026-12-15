@@ -13,11 +13,10 @@ WaveResult EvaluateMacroWaves(
     MacroParameters parameters,
     out float heightVariance,
     out MacroWaveTransport transport,
-    out float2 crestMotion
+    out CrestMotion crestMotion
 )
 {
-    // x 为瞬时上升速度，y 为负拉普拉斯（凸起为正）。未使用的输出可由编译器剔除。
-    crestMotion = 0.0;
+    crestMotion = (CrestMotion)0;
     heightVariance = 0.0;
     transport = (MacroWaveTransport)0;
     float strainBound = 0.0;
@@ -65,8 +64,12 @@ WaveResult EvaluateMacroWaves(
 
             float phase = CalculateWavePhase(positionOS, wave, time);
             WaveResult waveResult = CalculateWaveFromPhase(wave, phase);
-            crestMotion.x -= wave.amplitude * sqrt(GRAVITY * wave.waveNumber) * cos(phase);
-            crestMotion.y += wave.waveNumber * wave.waveNumber * waveResult.height;
+            // Differentiate the horizontal orbit and height before limiting texture transport.
+            float omega = sqrt(GRAVITY * k);
+            crestMotion.velocity.xz += omega * waveResult.height * wave.direction;
+            crestMotion.velocity.y -= omega * wave.amplitude * cos(phase);
+            crestMotion.convexity += k * k * waveResult.height;
+            crestMotion.compression += k * waveResult.height; // -div(horizontal displacement)
 
             // h=A sin(phase) 对应水平轨道位移 D=A cos(phase)*direction。
             transport.displacement += wave.amplitude * cos(phase) * wave.direction;
@@ -93,7 +96,7 @@ WaveResult EvaluateMacroWaves(
 WaveResult EvaluateMacroWaves(float2 positionOS, float time, MacroParameters parameters,
     out float heightVariance, out MacroWaveTransport transport)
 {
-    float2 crestMotion;
+    CrestMotion crestMotion;
     return EvaluateMacroWaves(positionOS, time, parameters, heightVariance, transport, crestMotion);
 }
 

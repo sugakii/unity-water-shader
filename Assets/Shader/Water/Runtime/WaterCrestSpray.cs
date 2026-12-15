@@ -8,7 +8,9 @@ namespace WaterRendering
     {
         [SerializeField] ComputeShader simulation;
         [SerializeField] Shader sprayShader;
-        [SerializeField, Min(0)] float minimumHeight = 0.20f;
+        [SerializeField, Min(0), Tooltip("Minimum crest height above still water (metres).")]
+        float minimumHeight = 0.26f;
+        [InspectorName("Vertical Speed Limit"), Tooltip("Upper limit in m/s. Actual lift depends on the crest.")]
         [SerializeField, Range(0.5f, 2.5f)] float launchSpeed = 1.65f;
         [SerializeField, Range(0.004f, 0.05f)] float dropRadius = 0.012f;
         [SerializeField] bool previewInSceneView = true;
@@ -54,10 +56,11 @@ namespace WaterRendering
         {
             detect = simulation.FindKernel("DetectCrests");
             simulate = simulation.FindKernel("SimulateDrops");
-            emitters = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Cells * Cells, 24);
+            emitters = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Cells * Cells, 32);
             drops = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, 32);
             spray = new Material(sprayShader) { hideFlags = HideFlags.HideAndDontSave };
             spray.SetBuffer("_Drops", drops);
+            spray.SetInt("_DropsPerCell", DropsPerCell);
         }
 
         void Render(ScriptableRenderContext context, Camera camera)
@@ -86,7 +89,8 @@ namespace WaterRendering
                 camera = camera, layer = gameObject.layer, worldBounds = bounds,
                 shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false
             };
-            Graphics.RenderPrimitives(draw, MeshTopology.Triangles, 6 * Capacity);
+            // One short-lived sheet segment and one detached droplet per slot.
+            Graphics.RenderPrimitives(draw, MeshTopology.Triangles, 12 * Capacity);
         }
 
         void Step(Material water, float now)
