@@ -1,0 +1,122 @@
+#pragma kernel UpdateFoam
+#pragma kernel BakeDetail
+
+#include "Includes/Shape/WaterSimulation.hlsl"
+
+Texture2D<float> _Bed;
+Texture2D<float2> _Previous;
+SamplerState sampler_Previous;
+RWTexture2D<float2> _Next;
+float3 _Scale;
+float _ShallowDepth, _HalfLife;
+int _Padding;
+
+float ShoreSource(int2 cell, float h, float2 velocity, float rise, out float2 backwash)
+{
+    int2 p = cell + _Padding;
+    float depth = h - _Bed.Load(int3(p, 0));
+    // Open water can still meet a steep bank. Sample two rings of the bank in plan view.
+    float2 wall = 0;
+    float contact = 0;
+    const int2 directions[8] = {
+        int2(1,0), int2(-1,0), int2(0,1), int2(0,-1),
+        int2(1,1), int2(-1,1), int2(-1,-1), int2(1,-1)
+    };
+    [unroll] for (int i = 0; i < 8; i++)
+    {
+        int2 dir = directions[i];
+        float nearBed = _Bed.Load(int3(p + dir, 0));
+        float farBed = _Bed.Load(int3(p + dir * 3, 0));
+        float hit = smoothstep(-0.035, 0.035, nearBed - h)
+            + 0.32 * smoothstep(-0.035, 0.035, farBed - h);
+        wall += dir * hit;
+        contact += hit;
+    }
+    float2 normal = wall / max(length(wall), 1e-4);
+    float edge = saturate(contact / 3.0);
+    float shallows = 1.0 - smoothstep(0.01, _ShallowDepth, depth);
+    // The wash front follows the displaced waterline. Receding waves carry old foam seaward.
+    backwash = -normal * max(edge, shallows) * min(max(-rise, 0.0), 0.65) * 0.55;
+    float approach = max(0.0, dot(velocity, normal));
+    float surge = smoothstep(0.04, 0.68, max(rise, 0.0) + approach);
+    float wash = smoothstep(0.03, 0.60, max(rise, 0.0) + 0.45 * length(velocity));
+    return max(edge * surge, shallows * wash);
+}
+
+[numthreads(8,8,1)]
+void UpdateFoam(uint2 id : SV_DispatchThreadID)
+{
+    uint width, height;
+    _Next.GetDimensions(width, height);
+    float2 uv = (float2(id) + 0.5) / float2(width, height);
+    CrestMotion motion;
+    WaveResult wave = Surface(_Area.xy + uv * _Area.zw, motion);
+    float h = wave.height * _Scale.y;
+    float rise = motion.velocity.y * _Scale.y;
+    float2 flow = motion.velocity.xz * _Scale.xz;
+    float2 backwash;
+    float shore = ShoreSource(int2(id), h, flow, rise, backwash);
+    float crest = smoothstep(_MinHeight, _MinHeight + 0.09, h)
+        * smoothstep(0.09, 0.29, motion.compression)
+        * smoothstep(0.0, 0.32, motion.convexity)
+        * smoothstep(-0.45, 0.05, rise);
+
+    float2 previous = 0.0;
+    if (_Reset == 0)
+    {
+        float2 from = uv - (flow + backwash) * _Step / (_Area.zw * _Scale.xz);
+        if (all(from >= 0.0) && all(from <= 1.0))
+            previous = _Previous.SampleLevel(sampler_Previous, from, 0);
+    }
+    // Red stores crest foam. Green stores shoreline foam, with a longer half-life.
+    float2 residual = previous * exp2(-_Step * float2(1.0, 0.68) / _HalfLife);
+    float2 injection = 1.0 - exp(-_Step * float2(crest * 7.5, shore * 6.0));
+    float wet = smoothstep(-0.028, 0.005, h - _Bed.Load(int3(int2(id) + _Padding, 0)));
+    _Next[id] = saturate(residual + (1.0 - residual) * injection) * wet;
+}
+
+// Periodic material detail is generated once. Derivatives and mip selection stay in the water pass.
+RWTexture2D<float2> _Detail;
+float RandomCell(int2 cell, int period, uint salt)
+{
+    // Warp and neighbour offsets stay within one tile of the base domain.
+    uint2 key = (uint2)(cell + period) % (uint)period;
+    return MicroWaveRandom(key.x + key.y * (uint)period, salt, 3.0);
+}
+
+float TiledNoise(float2 uv, int period, uint salt)
+{
+    float2 q = uv * period;
+    int2 cell = int2(floor(q));
+    float2 f = smoothstep(0.0, 1.0, frac(q));
+    return lerp(lerp(RandomCell(cell, period, salt), RandomCell(cell + int2(1,0), period, salt), f.x),
+                lerp(RandomCell(cell + int2(0,1), period, salt), RandomCell(cell + 1, period, salt), f.x), f.y);
+}
+
+[numthreads(8,8,1)]
+void BakeDetail(uint2 id : SV_DispatchThreadID)
+{
+    uint width, height;
+    _Detail.GetDimensions(width, height);
+    float2 uv = (float2(id) + 0.5) / float2(width, height);
+    uv += 0.068 * (float2(TiledNoise(uv, 6, 6u), TiledNoise(uv, 7, 7u)) - 0.5);
+    float patches = 0.52 * TiledNoise(uv, 9, 8u) + 0.30 * TiledNoise(uv, 21, 9u)
+        + 0.18 * TiledNoise(uv, 47, 10u);
+    float2 q = uv * 51.0;
+    q += 0.57 * (float2(TiledNoise(uv, 37, 21u), TiledNoise(uv, 39, 22u)) - 0.5);
+    float2 nearest = 4.0;
+    [unroll] for (int z = -1; z <= 1; z++)
+    [unroll] for (int x = -1; x <= 1; x++)
+    {
+        int2 offset = int2(x, z);
+        int2 cell = int2(floor(q)) + offset;
+        float2 center = float2(RandomCell(cell, 51, 11u), RandomCell(cell, 51, 12u));
+        float2 delta = float2(offset) + center - frac(q);
+        float d = dot(delta, delta);
+        nearest.y = min(nearest.y, max(nearest.x, d));
+        nearest.x = min(nearest.x, d);
+    }
+    float lace = 1.0 - smoothstep(0.02, 0.24, sqrt(nearest.y) - sqrt(nearest.x));
+    float froth = TiledNoise(uv, 94, 33u);
+    _Detail[id] = float2(patches, lerp(froth, lace, smoothstep(0.25, 0.95, froth)));
+}

@@ -18,6 +18,7 @@ namespace WaterRendering
         const int Cells = 16;
         const int DropsPerCell = 12;
         const int Capacity = Cells * Cells * DropsPerCell;
+        public float MinimumHeight => minimumHeight;
         MeshRenderer surface;
         MeshFilter mesh;
         GraphicsBuffer emitters, drops;
@@ -98,16 +99,7 @@ namespace WaterRendering
             float dt = now - lastTime;
             bool reset = lastTime < 0 || dt < 0 || dt > 0.25f;
             lastTime = now;
-            Bounds b = mesh.sharedMesh.bounds;
-            Vector4 wind = water.GetVector("_WindDirection");
-            wind.z = water.GetFloat("_WindSpeed");
-            wind.w = water.GetFloat("_SpectrumStrength");
-            simulation.SetVector("_Wind", wind);
-            simulation.SetVector("_Area", new Vector4(b.min.x, b.min.z, b.size.x, b.size.z));
-            simulation.SetVector("_GridDelta", new Vector4(water.GetFloat("_GridDeltaX"),
-                water.GetFloat("_GridDeltaZ"), 0, 0));
-            simulation.SetFloat("_Seed", water.GetFloat("_RandomSeed"));
-            simulation.SetFloat("_WaveTime", now);
+            WaterSimulationInputs.Bind(simulation, water, mesh.sharedMesh.bounds, now);
             simulation.SetFloat("_Step", reset ? 0 : dt);
             simulation.SetInt("_Reset", reset ? 1 : 0);
             simulation.SetFloat("_MinHeight", minimumHeight);

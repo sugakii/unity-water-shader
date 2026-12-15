@@ -114,3 +114,30 @@ Unity GPU 回读测试采用 10×10 水面、风向 (1,1)、波谱强度 0.00125
 | 20，零波谱强度 | 200–203 | 0 | — |
 
 风速 4.5 的出生高度约 0.261–0.277 米。15、30、60 Hz 下以上各组均未发现越过竖直能量上限或低于门槛发射的情况。离散检测会遗漏短峰，风速 9.5 的三组分别记录到 277、328、333 颗水滴。
+
+阶段 06 浪尖白沫和岸边冲刷
+
+分支 `stage/06-shore-crest-foam` 从第五阶段 f409913 开始。第五阶段继续负责空中的水片、水滴和雾滴，本阶段负责留在水面上的白沫。
+
+### 场景接入
+
+1. 选择水平矩形水面，运行 Tools/Water/Enable Surface Foam。首次运行会收集同场景附近无刚体、非触发器的 Collider。检查 Water Foam 的 Static Shores 列表，只留下实际接触水面的静态岸坡、岩石或池壁，保存场景。后续执行菜单会保留手工选择。
+2. 改动岸线几何后，在 Water Foam 组件菜单执行 Rebuild Shore Heights。浅水范围 Shallow Depth 默认 0.20 米，白沫半衰期 Half Life 默认 0.52 秒。存在 Water Crest Spray 时共用 Minimum Height，否则使用 Standalone Crest Height。
+3. 材质的 Whitecap Strength 和 Shore Foam Strength 分别控制两个来源。默认 0.78 和 0.88，细节单块宽度默认 1.85 个物体空间单位。两项强度都为零时停止更新。Debug View 12、13、14 分别显示浪尖历史、岸边历史和最终覆盖率。
+
+### 实现与边界
+
+- WaterShoreHeight 以静水面为零点，在水域外额外采样 8 格。每个位置只记录最高交点，桥梁和悬空物体需要从列表排除。没有岸线时仍可生成浪尖白沫。
+- WaterSimulationInputs 与 WaterSimulation.hlsl 统一两套模拟的波谱输入。WaterFoam.compute 根据局部波高、压缩量、凸性和竖直速度生成浪尖泡沫。水深和邻近障碍物决定冲刷范围，上升与迎岸流速决定生成强度，退浪将残沫带回水中。
+- WaterFoam 使用两张 128×128 RGHalf 贴图交替读写。每次更新沿水流反向采样历史，岸边半衰期为 Half Life / 0.68。约 30 Hz 更新，时间倒退或间隔超过 0.25 秒会清空历史。静态高度图和可平铺细节贴图在初始化时生成。WaterFoam.hlsl 负责细节和光照合成，保留原有预乘透明与折射输出。
+- 当前针对 10×10 的水平水面和支持 RGHalf 随机写入的桌面 GPU。近岸回流为视觉近似。未模拟湿沙、水体体积守恒、岩石反射波或动态物体碰撞。大海面需要分块或多级采样，远距离和目标设备性能仍待验证。
+
+### 验证
+
+在 Unity 编辑器用临时斜坡与球形障碍测试，沿用第五阶段波谱，风速 20，30 Hz。静水初始两个通道均为零。造浪后，探测区内岸边泡沫前沿从局部 Z 2.93 移到 2.38，随后回到 2.85（选取 X 1–2、绿色通道大于 0.12）。远离岸线的 Z 小于 −2 区域未测到岸边来源。关闭波谱后 16 步，浪尖通道总量由 414.72 衰减到 202.56。检查帧的数值均在 0–1 内。
+
+复测第五阶段相同时间窗和风速 4、4.5、9.5、20，出生水滴数仍为 0、26、328、250。临时测试几何与相机不保存在 SampleScene 中。
+
+### 设计参考
+
+[Crest 的 UpdateFoam.compute](https://github.com/wave-harmonic/crest/blob/master/crest/Assets/Crest/Crest/Shaders/Resources/UpdateFoam.compute) 提供了历史输运、衰减及区分浅水和浪尖来源的思路。[Unity BoatAttack 的 WaterCommon.hlsl](https://github.com/Unity-Technologies/BoatAttack/blob/master/Packages/com.verasl.water-system/Shaders/WaterCommon.hlsl) 展示了多来源覆盖率、纹理和光照合成。本工程用解析轨道速度、静态碰撞体高度和程序化细节独立实现。

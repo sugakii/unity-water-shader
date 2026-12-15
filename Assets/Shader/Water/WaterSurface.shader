@@ -46,6 +46,12 @@ Shader "Custom/FirstShader"
         _RippleActivity("Ripple Activity", Range(0, 1)) = 0.6
         _RippleArea("Ripple Area Center XZ And Size XZ", Vector) = (0, 0, 10, 10)
 
+        [Header(Surface Foam)]
+        _CrestFoamStrength("Whitecap Strength", Range(0, 1)) = 0.78
+        _ShoreFoamStrength("Shore Foam Strength", Range(0, 1)) = 0.88
+        _FoamDetailSize("Foam Detail Tile Size", Range(0.3, 5)) = 1.85
+        _FoamTint("Foam Tint", Color) = (0.87, 0.96, 0.97, 1)
+
         // 波数空间采样
         [Header(Spectrum Sampling)]
         _GridDeltaX("Grid Delta X", Float) = 0.5
@@ -57,7 +63,7 @@ Shader "Custom/FirstShader"
 
         // 调试可视化
         [Header(Debug)]
-        [IntRange] _DebugView("Debug View", Range(0, 11)) = 0
+        [IntRange] _DebugView("Debug View", Range(0, 14)) = 0
         _SlopeDebugScale("Slope Debug Scale", Float) = 2
 
         // 反射与镜面高光
@@ -113,6 +119,7 @@ Shader "Custom/FirstShader"
             // 功能总入口
             #include "Includes/WaterWaves.hlsl"
             #include "Includes/WaterAppearance.hlsl"
+            #include "Includes/Appearance/WaterFoam.hlsl"
 
             struct Attributes
             {
@@ -160,6 +167,10 @@ Shader "Custom/FirstShader"
                 float _RipplePacketWidth;
                 float _RippleActivity;
                 float4 _RippleArea;
+                float _CrestFoamStrength;
+                float _ShoreFoamStrength;
+                float _FoamDetailSize;
+                float4 _FoamTint;
 
                 float _GridDeltaX;
                 float _GridDeltaZ;
@@ -364,6 +375,11 @@ Shader "Custom/FirstShader"
                     macroParameters
                 );
 
+                float3 foam = WaterFoamCoverage(IN.positionOS, IN.macroDisplacement, microSlope,
+                    float2(_CrestFoamStrength, _ShoreFoamStrength), _FoamDetailSize, _Time.y);
+                if (_DebugView > 13.5) return half4(foam.zzz, 1);
+                if (_DebugView > 12.5) return half4(foam.yyy, 1);
+                if (_DebugView > 11.5) return half4(foam.xxx, 1);
                 // Mode 11: 自然涟漪坡度，输运坐标中的局部值。
                 if (_DebugView > 10.5) return half4(saturate(length(rippleSlope) * 12.0).xxx, 1);
                 // Mode 10: 当前相机是否有可用的平面倒影。
@@ -414,9 +430,8 @@ Shader "Custom/FirstShader"
                     return half4(normalWS * 0.5 + 0.5, 1);
                 }
 
-                // Mode 0: 正常光照 
-                // 最终颜色的透明度为 _BaseColor 的透明度
-                return result.finalColor;
+                return CompositeWaterFoam(result.finalColor, foam.z, _FoamTint.rgb,
+                    lightColor, _AmbientColor.rgb, normalWS, lightDirWS);
              }
  
             ENDHLSL
