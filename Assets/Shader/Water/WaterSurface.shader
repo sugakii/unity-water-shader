@@ -134,7 +134,7 @@ Shader "Custom/FirstShader"
                 float3 positionWS : TEXCOORD2;
                 float2 macroHeightData : TEXCOORD3; // 宏观位移高度、高度方差
                 float2 macroDisplacement : TEXCOORD4;
-                float3 macroDisplacementGradient : TEXCOORD5;
+                float4 macroJacobian : TEXCOORD5;
             };
 
             CBUFFER_START(UnityPerMaterial)
@@ -221,16 +221,22 @@ Shader "Custom/FirstShader"
                     transport
                 );
 
+                float2 scaleXZ = float2(length(TransformObjectToWorldDir(float3(1,0,0), false)),
+                    length(TransformObjectToWorldDir(float3(0,0,1), false)));
+                float2 size = (unity_RendererBounds_Max.xz - unity_RendererBounds_Min.xz) /
+                    max(scaleXZ, 1e-4);
+                float4 area = _FoamValid > 0.5 ? _FoamArea : float4(-0.5 * size, size);
+                WaterOrbit orbit = CalculateWaterOrbit(positionOS.xz, area, transport);
+                positionOS.xz += orbit.displacement;
                 positionOS.y += waves.height;
 
-                // 传递原始位置，不能传递位移后的坐标
-                OUT.positionOS = IN.positionOS.xz;
+                OUT.positionOS = positionOS.xz;
 
                 // 传递宏观坡度
                 OUT.macroSlope = float2(waves.dhdx, waves.dhdz);
                 OUT.macroHeightData = float2(waves.height, macroHeightVariance);
-                OUT.macroDisplacement = transport.displacement;
-                OUT.macroDisplacementGradient = transport.gradient;
+                OUT.macroDisplacement = orbit.displacement;
+                OUT.macroJacobian = orbit.jacobian;
 
                 OUT.positionWS = TransformObjectToWorld(positionOS);
                 OUT.positionCS = TransformObjectToHClip(positionOS);
@@ -261,7 +267,7 @@ Shader "Custom/FirstShader"
                 rippleParameters.area = _RippleArea;
 
                 MicroWaveVariance microVariance;
-                // 近似反向输运：让微波随宏观水平运动移动，并产生局部伸缩。
+                // 在位移后的坐标与原始网格之间插值，避免二次输运。
                 float transportInfluence = saturate(_MicroWaveTransportInfluence);
                 float2 microPosition = IN.positionOS - transportInfluence * IN.macroDisplacement;
                 float2 rippleSlope;
@@ -273,10 +279,11 @@ Shader "Custom/FirstShader"
                     microVariance,
                     rippleSlope
                 );
-                TransformTransportedMicroSlope(IN.macroDisplacementGradient,
+                float4 inverseJ = InverseWaterJacobian(IN.macroJacobian);
+                TransformTransportedMicroSlope(inverseJ,
                     transportInfluence, microWaves, microVariance);
 
-                float2 macroSlope = IN.macroSlope;
+                float2 macroSlope = WaterSlopeToSurface(inverseJ, IN.macroSlope);
                 WaveResult macroWaves;
                 macroWaves.height = IN.macroHeightData.x;
                 macroWaves.dhdx = macroSlope.x;

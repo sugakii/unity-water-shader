@@ -50,12 +50,16 @@ void UpdateFoam(uint2 id : SV_DispatchThreadID)
     _Next.GetDimensions(width, height);
     float2 uv = (float2(id) + 0.5) / float2(width, height);
     CrestMotion motion;
-    WaveResult wave = Surface(_Area.xy + uv * _Area.zw, motion);
+    WaterOrbit orbit;
+    WaveResult wave = GridSurface(_Area.xy + uv * _Area.zw, motion, orbit);
+    // The history grid moves with the wave. The shore stays in physical space.
+    float2 physicalUV = uv + orbit.displacement / _Area.zw;
+    int2 bedCell = clamp(int2(physicalUV * float2(width, height)), 0, int2(width, height) - 1);
     float h = wave.height * _Scale.y;
     float rise = motion.velocity.y * _Scale.y;
     float2 flow = motion.velocity.xz * _Scale.xz;
     float2 backwash;
-    float shore = ShoreSource(int2(id), h, flow, rise, backwash);
+    float shore = ShoreSource(bedCell, h, flow, rise, backwash);
     float crest = smoothstep(_MinHeight, _MinHeight + 0.09, h)
         * smoothstep(0.09, 0.29, motion.compression)
         * smoothstep(0.0, 0.32, motion.convexity)
@@ -64,14 +68,16 @@ void UpdateFoam(uint2 id : SV_DispatchThreadID)
     float2 previous = 0.0;
     if (_Reset == 0)
     {
-        float2 from = uv - (flow + backwash) * _Step / (_Area.zw * _Scale.xz);
+        float2 relativeFlow = (flow + backwash) / _Scale.xz - orbit.velocity;
+        float2 gridFlow = WaterVectorToGrid(InverseWaterJacobian(orbit.jacobian), relativeFlow);
+        float2 from = uv - gridFlow * _Step / _Area.zw;
         if (all(from >= 0.0) && all(from <= 1.0))
             previous = _Previous.SampleLevel(sampler_Previous, from, 0);
     }
     // Red stores crest foam. Green stores shoreline foam, with a longer half-life.
     float2 residual = previous * exp2(-_Step * float2(1.0, 0.68) / _HalfLife);
     float2 injection = 1.0 - exp(-_Step * float2(crest * 7.5, shore * 6.0));
-    float wet = smoothstep(-0.028, 0.005, h - _Bed.Load(int3(int2(id) + _Padding, 0)));
+    float wet = smoothstep(-0.028, 0.005, h - _Bed.Load(int3(bedCell + _Padding, 0)));
     _Next[id] = saturate(residual + (1.0 - residual) * injection) * wet;
 }
 

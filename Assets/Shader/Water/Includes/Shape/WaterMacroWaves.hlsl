@@ -19,7 +19,7 @@ WaveResult EvaluateMacroWaves(
     crestMotion = (CrestMotion)0;
     heightVariance = 0.0;
     transport = (MacroWaveTransport)0;
-    float strainBound = 0.0;
+    float3 strainBound = 0.0;
     WaveResult total = (WaveResult)0;
 
     SpectrumGridParameters grid;
@@ -55,8 +55,13 @@ WaveResult EvaluateMacroWaves(
             // 独立相位下的高度方差估计，归一化宏观起伏时使用。
             heightVariance += 0.5 * wave.amplitude * wave.amplitude;
             wave.waveNumber = k;
-            strainBound += abs(wave.amplitude) * k;
             wave.direction = waveVector / k;
+            float3 tensor = float3(wave.direction.x * wave.direction.x,
+                wave.direction.x * wave.direction.y, wave.direction.y * wave.direction.y);
+            // Reserve horizontal motion for the swell. Otherwise the short waves
+            // consume the strain budget and stronger winds slow the whole orbit.
+            float orbitWeight = min(1.0, 1.0 / k);
+            strainBound += wave.amplitude * orbitWeight * k * tensor;
             wave.phaseOffset = GenerateRandomPhase(
                 float2(gridX, gridZ),
                 parameters.randomSeed
@@ -64,20 +69,18 @@ WaveResult EvaluateMacroWaves(
 
             float phase = CalculateWavePhase(positionOS, wave, time);
             WaveResult waveResult = CalculateWaveFromPhase(wave, phase);
-            // Differentiate the horizontal orbit and height before limiting texture transport.
+            // Keep the incident flow for the crest and shore models before limiting the mesh.
             float omega = sqrt(GRAVITY * k);
-            crestMotion.velocity.xz += omega * waveResult.height * wave.direction;
+            float2 velocity = omega * waveResult.height * wave.direction;
+            crestMotion.velocity.xz += velocity;
             crestMotion.velocity.y -= omega * wave.amplitude * cos(phase);
             crestMotion.convexity += k * k * waveResult.height;
             crestMotion.compression += k * waveResult.height; // -div(horizontal displacement)
 
             // h=A sin(phase) 对应水平轨道位移 D=A cos(phase)*direction。
-            transport.displacement += wave.amplitude * cos(phase) * wave.direction;
-            transport.gradient -= waveResult.height * wave.waveNumber * float3(
-                wave.direction.x * wave.direction.x,
-                wave.direction.x * wave.direction.y,
-                wave.direction.y * wave.direction.y
-            );
+            transport.displacement += orbitWeight * wave.amplitude * cos(phase) * wave.direction;
+            transport.gradient -= orbitWeight * waveResult.height * k * tensor;
+            transport.velocity += orbitWeight * velocity;
 
             // 多个波浪叠加时，h = h1 + h2, 因此 ∂h / ∂x = (∂h1 / ∂x) + (∂h2 / ∂x)
             total.height += waveResult.height;
@@ -86,10 +89,13 @@ WaveResult EvaluateMacroWaves(
         }
     }
 
-    // 用全局波陡上界限制坐标变形，避免高强度频谱造成折叠。
-    float transportScale = min(1.0, 0.6 / max(strainBound, 1e-6));
+    // Largest eigenvalue of sum(A k d d^T) bounds compression in any direction.
+    float maxStrain = 0.5 * (strainBound.x + strainBound.z)
+        + length(float2(0.5 * (strainBound.x - strainBound.z), strainBound.y));
+    float transportScale = min(1.0, 0.85 / max(maxStrain, 1e-6));
     transport.displacement *= transportScale;
     transport.gradient *= transportScale;
+    transport.velocity *= transportScale;
     return total;
 }
 

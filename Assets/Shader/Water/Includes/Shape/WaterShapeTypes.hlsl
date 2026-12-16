@@ -29,10 +29,11 @@ struct WaveResult
     float dhdz;
 };
 
-// 宏观波引起的水平运动，供片元阶段输运微波采样坐标。
+// 宏观波引起的水平轨道位移、速度与空间梯度。
 struct MacroWaveTransport
 {
     float2 displacement;
+    float2 velocity;
     float3 gradient; // 对称位移梯度：xx、xz、zz
 };
 

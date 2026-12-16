@@ -2,6 +2,7 @@
 #define WATER_SIMULATION_INCLUDED
 
 #include "WaterMacroWaves.hlsl"
+#include "WaterOrbit.hlsl"
 
 float4 _Area; // min XZ, size XZ in object space
 float4 _Wind; // direction XY, speed, spectrum strength
@@ -9,7 +10,7 @@ float2 _GridDelta;
 float _Seed, _WaveTime, _Step, _MinHeight;
 uint _Reset;
 
-WaveResult Surface(float2 xz, out CrestMotion motion)
+WaveResult GridSurface(float2 q, out CrestMotion motion, out WaterOrbit orbit)
 {
     MacroParameters p;
     p.windDirection = _Wind.xy;
@@ -20,6 +21,11 @@ WaveResult Surface(float2 xz, out CrestMotion motion)
     p.randomSeed = _Seed;
     float variance;
     MacroWaveTransport transport;
-    return EvaluateMacroWaves(xz, _WaveTime, p, variance, transport, motion);
+    WaveResult wave = EvaluateMacroWaves(q, _WaveTime, p, variance, transport, motion);
+    orbit = CalculateWaterOrbit(q, _Area, transport);
+    float2 slope = WaterSlopeToSurface(InverseWaterJacobian(orbit.jacobian), float2(wave.dhdx, wave.dhdz));
+    wave.dhdx = slope.x;
+    wave.dhdz = slope.y;
+    return wave;
 }
 #endif

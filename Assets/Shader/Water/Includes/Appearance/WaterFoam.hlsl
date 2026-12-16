@@ -8,13 +8,12 @@ SAMPLER(sampler_FoamDetail);
 float4 _FoamArea;
 float _FoamValid;
 
-// The history field lives on the physical surface. Only small-scale detail is
-// sampled in the orbitally displaced domain, so the shoreline stays anchored.
+// The history field and detail share the original grid coordinates.
 float3 WaterFoamCoverage(float2 positionOS, float2 displacement, float2 slope,
     float2 strength, float detailSize, float time)
 {
     if (_FoamValid < 0.5 || !any(strength > 0.0)) return 0;
-    float2 fieldUV = (positionOS - _FoamArea.xy) / max(_FoamArea.zw, 1e-5);
+    float2 fieldUV = (positionOS - displacement - _FoamArea.xy) / max(_FoamArea.zw, 1e-5);
     float2 field = SAMPLE_TEXTURE2D_LOD(_FoamField, sampler_FoamField, fieldUV, 0).rg;
     float2 uv = (positionOS - displacement + slope * 0.047) / max(detailSize, 0.1);
     float2 drift = float2(sin(time * 0.69), cos(time * 0.87)) * 0.033;

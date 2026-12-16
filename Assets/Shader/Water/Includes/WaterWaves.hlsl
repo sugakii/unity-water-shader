@@ -2,6 +2,7 @@
 #define WATER_WAVES_INCLUDED
 
 #include "Shape/WaterMacroWaves.hlsl"
+#include "Shape/WaterOrbit.hlsl"
 #include "Shape/WaterMicroWaves.hlsl"
 #include "Shape/WaterRipples.hlsl"
 
@@ -22,21 +23,19 @@ WaveResult EvaluateWaterDetails(
     return result;
 }
 
-// 对 q=x-D(x,t) 的采样结果应用链式法则：gradient_x = J^T * gradient_q。
+// The detail coordinates interpolate between physical x and the original grid q.
 void TransformTransportedMicroSlope(
-    float3 displacementGradient, float influence,
+    float4 inverseJ, float influence,
     inout WaveResult microWaves, inout MicroWaveVariance variance)
 {
-    float3 jacobian = float3(1.0, 0.0, 1.0)
-        - saturate(influence) * displacementGradient;
-    float2 slope = float2(microWaves.dhdx, microWaves.dhdz);
-    microWaves.dhdx = jacobian.x * slope.x + jacobian.y * slope.y;
-    microWaves.dhdz = jacobian.y * slope.x + jacobian.z * slope.y;
+    float4 j = lerp(float4(1,0,0,1), inverseJ, saturate(influence));
+    float2 slope = WaterSlopeToSurface(j, float2(microWaves.dhdx, microWaves.dhdz));
+    microWaves.dhdx = slope.x;
+    microWaves.dhdz = slope.y;
 
     // 方差只有标量，使用最大主伸缩率给出保守的过滤补偿。
-    float halfTrace = 0.5 * (jacobian.x + jacobian.z);
-    float radius = length(float2(0.5 * (jacobian.x - jacobian.z), jacobian.y));
-    float maxStretch = abs(halfTrace) + radius;
+    float maxStretch = 0.5 * (length(float2(j.x + j.w, j.y - j.z))
+                            + length(float2(j.x - j.w, j.y + j.z)));
     variance.slope *= maxStretch * maxStretch;
 }
 

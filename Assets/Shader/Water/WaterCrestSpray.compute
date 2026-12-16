@@ -58,7 +58,8 @@ void DetectCrests(uint id : SV_DispatchThreadID)
     float2 jitter = float2(MicroWaveRandom(id, 71, _Seed), MicroWaveRandom(id, 72, _Seed));
     e.center = _Area.xy + (float2(id % _Cells, id / _Cells) + lerp(0.18, 0.82, jitter)) * _Area.zw / _Cells;
     CrestMotion motion;
-    WaveResult wave = Surface(e.center, motion);
+    WaterOrbit orbit;
+    WaveResult wave = GridSurface(e.center, motion, orbit);
     float excess = HeightWS(wave.height) - _MinHeight;
     if (excess < -0.025 || motion.convexity <= 0.0) e.armed = 1;
     // Wait until the rising crest approaches its apex. Allow a small overshoot at low frame rates.
@@ -99,7 +100,9 @@ Drop LaunchDrop(Emitter e, uint id)
     if (any(xz < _Area.xy) || any(xz > _Area.xy + _Area.zw)) return d;
 
     CrestMotion motion;
-    WaveResult wave = Surface(xz, motion);
+    WaterOrbit orbit;
+    WaveResult wave = GridSurface(xz, motion, orbit);
+    xz += orbit.displacement;
     float height = HeightWS(wave.height);
     float excess = height - _MinHeight;
     float strength = CrestStrength(excess, motion);
@@ -121,6 +124,23 @@ Drop LaunchDrop(Emitter e, uint id)
     return d;
 }
 
+// A free droplet lives in physical space. Recover the water parcel under it.
+float SurfaceHeightAt(float2 position)
+{
+    float2 q = position;
+    CrestMotion motion;
+    WaterOrbit orbit;
+    [loop] for (int i = 0; i < 3; ++i)
+    {
+        WaveResult wave = GridSurface(q, motion, orbit);
+        float2 residual = position - (q + orbit.displacement);
+        if (i == 2 || dot(residual, residual) < 1e-6)
+            return wave.height + dot(float2(wave.dhdx, wave.dhdz), residual);
+        q += WaterVectorToGrid(InverseWaterJacobian(orbit.jacobian), residual);
+    }
+    return 0;
+}
+
 [numthreads(64,1,1)]
 void SimulateDrops(uint id : SV_DispatchThreadID)
 {
@@ -129,7 +149,6 @@ void SimulateDrops(uint id : SV_DispatchThreadID)
     Emitter e = _Emitters[cell];
     Drop d = (Drop)0;
     if (_Reset == 0) d = _Drops[id];
-    CrestMotion motion;
     if (d.radius > 0.0)
     {
         d.age += _Step;
@@ -141,7 +160,7 @@ void SimulateDrops(uint id : SV_DispatchThreadID)
         float3 local = mul(_WorldToWater, float4(d.positionWS, 1)).xyz;
         if (d.age >= 0.8 || any(local.xz < _Area.xy) || any(local.xz > _Area.xy + _Area.zw))
             d.radius = 0;
-        else if (local.y <= Surface(local.xz, motion).height)
+        else if (local.y <= SurfaceHeightAt(local.xz))
             d.radius = 0;
     }
     else if (id % _DropsPerCell < e.emitCount)

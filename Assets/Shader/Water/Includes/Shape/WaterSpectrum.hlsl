@@ -4,6 +4,16 @@
 #include "WaterShapeConfig.hlsl"
 #include "WaterShapeTypes.hlsl"
 
+// Finite-band wind response for the local patch. Keep the Phillips long-wave
+// cutoff and let stronger winds feed more energy into the resolved short waves.
+float WindAmplitudeGain(float speed, float k)
+{
+    float t = speed / (speed + 32.0);
+    float gain = 0.52 + 1.26 * t;
+    float tilt = 1.0 + 1.2 * t * (clamp(k, 0.5, 3.0) - 0.8);
+    return gain * tilt;
+}
+
 float CalculatePhillipsSpectrum(SpectrumParameters spectrum)
 {
     // 菲利普斯波谱
@@ -40,10 +50,12 @@ float CalculatePhillipsSpectrum(SpectrumParameters spectrum)
     // 计算波浪传播方向与风向之间的夹角余弦
     float alignment = dot(waveDirection, windDirection);
 
-    // 使用夹角余弦的平方，使波谱能量受到波浪传播方向的影响
-    float directionWeight = alignment * alignment;
+    // Opposite wave vectors share the original pair energy with a downwind bias.
+    float bias = 0.90 * clamp(2.0 * alignment, -1.0, 1.0);
+    float directionWeight = alignment * alignment * (1.0 + bias);
+    float gain = WindAmplitudeGain(spectrum.windSpeed, k);
 
-    return strength * longWaveLimit * shortWaveAttenuation * directionWeight;
+    return strength * longWaveLimit * shortWaveAttenuation * directionWeight * gain * gain;
 }
 
 float CalculateWaveAmplitude(SpectrumParameters spectrum, SpectrumGridParameters grid)
