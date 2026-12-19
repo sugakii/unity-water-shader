@@ -2,6 +2,8 @@
 #pragma kernel SimulateDrops
 
 #include "Includes/Shape/WaterSimulation.hlsl"
+#include "Includes/Shape/WaterBreaking.hlsl"
+#include "Includes/Shape/WaterSprayTypes.hlsl"
 
 // One persistent detector per patch. Each owns a fixed slice of the drop pool.
 struct Emitter
@@ -12,18 +14,19 @@ struct Emitter
     uint generation;
     uint emitCount;
     float2 forwardWS;
-};
-
-struct Drop
-{
-    float3 positionWS;
-    float radius;
-    float3 velocityWS;
-    float age;
+    float riseMemory;
+    float burst;
+    float lift;
+    float spread;
+    float elapsed;
+    float previousElapsed;
+    float peelBias;
+    float propagation;
 };
 
 RWStructuredBuffer<Emitter> _Emitters;
 RWStructuredBuffer<Drop> _Drops;
+RWStructuredBuffer<float4> _Impacts; // original grid XZ, foam weight, simulation time
 float4x4 _WaterToWorld, _WorldToWater;
 float _LaunchSpeed, _Radius;
 uint _Cells, _DropsPerCell;
@@ -38,13 +41,6 @@ float2 CurrentWS(CrestMotion motion)
     return mul((float3x3)_WaterToWorld, float3(motion.velocity.x, 0, motion.velocity.z)).xz;
 }
 
-// Empirical breaking proxy. The spectrum alone decides how often crests reach this region.
-float CrestStrength(float excess, CrestMotion motion)
-{
-    return saturate(excess / 0.12 * (1.0 + 0.35 * motion.breaking))
-        * smoothstep(0.06, 0.22, motion.compression);
-}
-
 [numthreads(64,1,1)]
 void DetectCrests(uint id : SV_DispatchThreadID)
 {
@@ -52,7 +48,9 @@ void DetectCrests(uint id : SV_DispatchThreadID)
     Emitter e = (Emitter)0;
     if (_Reset == 0) e = _Emitters[id];
     else e.armed = 1;
-    e.emitCount = 0;
+    e.previousElapsed = e.elapsed;
+    e.elapsed += _Step;
+    if (e.previousElapsed >= 0.14) e.emitCount = 0;
     e.cooldown = max(0.0, e.cooldown - _Step);
 
     // Fixed jitter prevents a regular grid without changing the probe every frame.
@@ -72,6 +70,8 @@ void DetectCrests(uint id : SV_DispatchThreadID)
     {
         e.cooldown = 0;
         e.armed = 1;
+        e.riseMemory = 0;
+        e.emitCount = 0;
     }
     e.center = center;
     CrestMotion motion;
@@ -81,17 +81,31 @@ void DetectCrests(uint id : SV_DispatchThreadID)
     if (excess < -0.025 || motion.convexity <= 0.0) e.armed = 1;
     // Wait until the rising crest approaches its apex. Allow a small overshoot at low frame rates.
     float rise = HeightWS(motion.velocity.y);
+    // A detector remembers only a short part of the incoming wave. Its
+    // instantaneous vertical speed approaches zero at the release point.
+    e.riseMemory = max(max(rise, 0.0), e.riseMemory * exp(-2.4 * _Step));
+    if (motion.convexity <= 0.0 || wave.height <= 0.0) e.riseMemory = 0;
     float2 current = CurrentWS(motion);
     // Reject the flanks of a tall wave, even when another component is lifting them.
     float3 normalWS = normalize(mul(float3(-wave.dhdx, 1, -wave.dhdz), (float3x3)_WorldToWater));
     float alongSlope = abs(dot(normalWS.xz, current)) / max(length(current) * normalWS.y, 1e-5);
     float strength = CrestStrength(excess, motion);
+    float burst = _OpenSea * LipStrength(excess, e.riseMemory, current, motion, orbit);
     if (e.armed != 0 && e.cooldown <= 0.0 && strength > 0.0 && motion.convexity > 0.0 &&
-        alongSlope < 0.095 && rise >= -0.12 && rise <= 0.18 + 3.0 * excess && dot(current,current) > 1e-6)
+        alongSlope < 0.095 + 0.08 * burst && rise >= -0.12 && rise <= 0.18 + 3.0 * excess && dot(current,current) > 1e-6)
     {
         e.generation++;
+        uint eventKey = id + e.generation * 7919u;
+        e.burst = burst;
+        e.elapsed = 0;
+        e.previousElapsed = -1;
+        e.peelBias = lerp(-0.56, 0.56, MicroWaveRandom(eventKey, 83, _Seed));
+        e.propagation = min(3.6, length(current) + 1.2);
+        e.lift = e.riseMemory * lerp(0.85, 1.18, MicroWaveRandom(eventKey, 81, _Seed));
+        e.spread = lerp(0.86, 1.18, MicroWaveRandom(eventKey, 82, _Seed));
+        e.riseMemory = 0.0;
         e.armed = 0;
-        e.cooldown = 0.85;
+        e.cooldown = 0.85 + 0.22 * burst * MicroWaveRandom(eventKey, 84, _Seed);
         e.forwardWS = normalize(current);
         e.emitCount = (uint)round(lerp(3.0, float(_DropsPerCell), sqrt(strength)));
     }
@@ -109,12 +123,18 @@ Drop LaunchDrop(Emitter e, uint id)
     float jitter = MicroWaveRandom(key, 73, _Seed) - 0.5;
     float shift = MicroWaveRandom(key, 78, _Seed) - 0.5;
     float edge = abs(side) * 2.0 / float(e.emitCount);
+    // Spread out from the first breaking point along both sides of the ridge.
+    // Test a crossed time interval so a slow frame cannot skip any lanes.
+    float delay = e.burst * 0.084 * edge * (1.0 + sign(side) * e.peelBias);
+    if (delay <= e.previousElapsed || delay > e.elapsed) return d;
     // An uneven, bowed lip. Keep the centre sample on the actual qualifying crest.
     float2 offset = side * across + saturate(abs(side)) *
-        (0.82 * shift * across + (1.60 * jitter - 2.0 * edge * edge) * e.forwardWS);
+        (0.65 * shift * across + (1.15 * jitter - 1.15 * edge * edge) * e.forwardWS);
     // Spread the existing lanes along the crest, rather than stacking them
     // into a narrow jet. Every lane still has to qualify at its own position.
-    offset *= lerp(0.030, 0.055, saturate(_OpenSea * float(e.emitCount) / _DropsPerCell));
+    offset *= lerp(0.030, 0.055, saturate(_OpenSea * float(e.emitCount) / _DropsPerCell))
+        * lerp(1.0, 1.58 * e.spread, e.burst);
+    offset += e.forwardWS * e.propagation * e.elapsed;
     float2 xz = e.center + mul((float3x3)_WorldToWater, float3(offset.x, 0, offset.y)).xz;
     if (any(xz < _Area.xy) || any(xz > _Area.xy + _Area.zw)) return d;
 
@@ -132,21 +152,32 @@ Drop LaunchDrop(Emitter e, uint id)
     float limit = min(_LaunchSpeed, sqrt(2.0 * GRAVITY * head));
     float lift = limit * lerp(0.38, 1.0, MicroWaveRandom(key, 74, _Seed)) * (1.0 - 0.36 * edge * edge);
     float rise = max(0.0, HeightWS(motion.velocity.y));
-    d.velocityWS.y = min(limit, lift + 0.45 * rise);
+    // A coherent leading edge inherits the incoming lift. Taper the edges
+    // of each segment and keep the same height and speed limits per lane.
+    d.burst = e.burst * sqrt(strength * BreakingPotential(motion, orbit)) * (1.0 - 0.36 * edge * edge);
+    // Approach the cap smoothly. A hard clamp used to give entire rows of
+    // neighbouring tips the same vertical launch speed.
+    float inherited = e.lift / (0.65 + e.lift);
+    float lipLift = limit * (0.67 + 0.27 * inherited + 0.18 * jitter) * (1.0 - 0.23 * edge * edge);
+    float scatterLift = lift + (limit - lift) * rise / (0.6 + rise);
+    d.velocityWS.y = min(limit, lerp(scatterLift, lipLift, d.burst));
     float fan = side / float(e.emitCount) + 0.25 * jitter;
     float release = lerp(0.46, 0.96, MicroWaveRandom(key, 76, _Seed));
+    release = lerp(release, 1.15 + 0.22 * shift, d.burst);
+    fan *= 1.0 - 0.59 * d.burst;
     d.velocityWS.xz = CurrentWS(motion) + limit * (release * e.forwardWS + fan * across);
     float size = MicroWaveRandom(key, 75, _Seed);
     d.radius = _Radius * lerp(0.35, 1.0, size * size) * lerp(0.45, 1.0, sqrt(strength));
     d.positionWS = mul(_WaterToWorld, float4(xz.x, wave.height, xz.y, 1)).xyz;
+    d.rootWS = d.positionWS;
     d.positionWS.y += d.radius;
     return d;
 }
 
 // A free droplet lives in physical space. Recover the water parcel under it.
-float SurfaceHeightAt(float2 position)
+float SurfaceHeightAt(float2 position, out float2 q)
 {
-    float2 q = position;
+    q = position;
     CrestMotion motion;
     WaterOrbit orbit;
     [loop] for (int i = 0; i < 3; ++i)
@@ -168,6 +199,7 @@ void SimulateDrops(uint id : SV_DispatchThreadID)
     Emitter e = _Emitters[cell];
     Drop d = (Drop)0;
     if (_Reset == 0) d = _Drops[id];
+    else _Impacts[id] = 0;
     if (d.radius > 0.0)
     {
         d.age += _Step;
@@ -179,8 +211,26 @@ void SimulateDrops(uint id : SV_DispatchThreadID)
         float3 local = mul(_WorldToWater, float4(d.positionWS, 1)).xyz;
         if (d.age >= 0.8 || any(local.xz < _Area.xy) || any(local.xz > _Area.xy + _Area.zw))
             d.radius = 0;
-        else if (local.y <= SurfaceHeightAt(local.xz))
-            d.radius = 0;
+        else
+        {
+            float2 grid;
+            if (local.y <= SurfaceHeightAt(local.xz, grid))
+            {
+                float impact = saturate(-d.velocityWS.y / 1.5) * saturate(d.radius / _Radius);
+                if (impact > 0.0 && d.burst > 0.05)
+                    _Impacts[id] = float4(grid, impact * d.burst, _WaveTime);
+                d.radius = 0;
+            }
+        }
+        // Only the foot of the sheet travels on the surface. The lip is
+        // ballistic from launch and tears free before it falls back.
+        if (d.radius > 0 && d.burst > 0.05 && d.age < 0.30)
+        {
+            d.rootWS.xz += 0.63 * d.velocityWS.xz * _Step;
+            float2 root = mul(_WorldToWater, float4(d.rootWS, 1)).xz;
+            float2 unused;
+            d.rootWS.y = _WaterToWorld._m13 + HeightWS(SurfaceHeightAt(root, unused));
+        }
     }
     else if (id % _DropsPerCell < e.emitCount)
     {

@@ -18,12 +18,15 @@ namespace WaterRendering
         const int Cells = 16;
         const int DropsPerCell = 12;
         const int Capacity = Cells * Cells * DropsPerCell;
+        const int EmitterStride = 4 * 16;
+        const int DropStride = 3 * 16;
+        const int VerticesPerDrop = 24; // Two sheet segments, spindrift and the droplet.
         public float MinimumHeight => minimumHeight;
         MeshRenderer surface;
         MeshFilter mesh;
         sealed class SimulationState
         {
-            public GraphicsBuffer emitters, drops;
+            public GraphicsBuffer emitters, drops, impacts;
             public Material spray;
             public float lastTime = -1f;
 
@@ -31,7 +34,8 @@ namespace WaterRendering
             {
                 emitters?.Dispose();
                 drops?.Dispose();
-                emitters = drops = null;
+                impacts?.Dispose();
+                emitters = drops = impacts = null;
                 if (spray)
                 {
                     if (Application.isPlaying) Destroy(spray);
@@ -64,11 +68,19 @@ namespace WaterRendering
         {
             detect = simulation.FindKernel("DetectCrests");
             simulate = simulation.FindKernel("SimulateDrops");
-            state.emitters = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Cells * Cells, 32);
-            state.drops = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, 32);
+            state.emitters = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Cells * Cells, EmitterStride);
+            state.drops = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, DropStride);
+            state.impacts = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, 16);
             state.spray = new Material(sprayShader) { hideFlags = HideFlags.HideAndDontSave };
             state.spray.SetBuffer("_Drops", state.drops);
             state.spray.SetInt("_DropsPerCell", DropsPerCell);
+        }
+
+        internal GraphicsBuffer ImpactsFor(Camera camera)
+        {
+            if (!isActiveAndEnabled || (camera.cameraType == CameraType.SceneView && !previewInSceneView))
+                return null;
+            return (camera.cameraType == CameraType.SceneView ? sceneState : gameState).impacts;
         }
 
         void Render(ScriptableRenderContext context, Camera camera)
@@ -98,8 +110,7 @@ namespace WaterRendering
                 camera = camera, layer = gameObject.layer, worldBounds = bounds,
                 shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false
             };
-            // One short-lived sheet segment and one detached droplet per slot.
-            Graphics.RenderPrimitives(draw, MeshTopology.Triangles, 12 * Capacity);
+            Graphics.RenderPrimitives(draw, MeshTopology.Triangles, VerticesPerDrop * Capacity);
         }
 
         void Step(Material water, float now, Camera camera, SimulationState state)
@@ -125,6 +136,7 @@ namespace WaterRendering
             simulation.Dispatch(detect, (Cells * Cells + 63) / 64, 1, 1);
             simulation.SetBuffer(simulate, "_Emitters", state.emitters);
             simulation.SetBuffer(simulate, "_Drops", state.drops);
+            simulation.SetBuffer(simulate, "_Impacts", state.impacts);
             simulation.Dispatch(simulate, (Capacity + 63) / 64, 1, 1);
         }
     }

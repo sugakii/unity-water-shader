@@ -1,7 +1,9 @@
 #pragma kernel UpdateFoam
+#pragma kernel CollectImpacts
 #pragma kernel BakeDetail
 
 #include "Includes/Shape/WaterSimulation.hlsl"
+#include "Includes/Shape/WaterBreaking.hlsl"
 
 Texture2D<float> _Bed;
 Texture2D<float2> _Previous;
@@ -11,6 +13,37 @@ float3 _Scale;
 float2 _HistoryShift;
 float _ShallowDepth, _HalfLife;
 int _Padding;
+
+// Consume each hit once, even when spray updates more often than foam.
+// Fixed-point addition keeps overlapping splashes independent of thread order.
+RWStructuredBuffer<float4> _Impacts;
+RWStructuredBuffer<uint> _LandingFoam;
+uint _FoamResolution;
+
+[numthreads(64,1,1)]
+void CollectImpacts(uint id : SV_DispatchThreadID)
+{
+    uint count, stride;
+    _Impacts.GetDimensions(count, stride);
+    if (id >= count) return;
+    float4 hit = _Impacts[id];
+    if (hit.z <= 0) return;
+    _Impacts[id] = 0;
+    float age = _WaveTime - hit.w;
+    if (_Reset != 0 || age < 0 || age > 0.25) return;
+    float2 p = (hit.xy - _Area.xy) / _Area.zw * _FoamResolution - 0.5;
+    int2 center = int2(round(p));
+    [unroll] for (int z = -1; z <= 1; ++z)
+    [unroll] for (int x = -1; x <= 1; ++x)
+    {
+        int2 cell = center + int2(x,z);
+        if (any(cell < 0) || any(cell >= int(_FoamResolution))) continue;
+        float2 delta = cell - p;
+        float weight = saturate(1.0 - dot(delta,delta) * 0.55);
+        InterlockedAdd(_LandingFoam[cell.y * _FoamResolution + cell.x],
+            uint(4096.0 * hit.z * weight * weight));
+    }
+}
 
 float ShoreSource(int2 cell, float h, float2 velocity, float rise, out float2 backwash)
 {
@@ -82,6 +115,7 @@ void UpdateFoam(uint2 id : SV_DispatchThreadID)
         * smoothstep(0.03, 0.28, rise) * (1.0 - smoothstep(0.65, 1.25, rise))
         * (1.0 - smoothstep(0.16, 0.37, along));
     crest = max(crest, focus * front * (2.6 + motion.breaking));
+    crest *= lerp(1.0, 0.6 + 0.85 * BreakingPotential(motion, orbit), _OpenSea);
 
     float2 previous = 0.0;
     if (_Reset == 0)
@@ -98,6 +132,10 @@ void UpdateFoam(uint2 id : SV_DispatchThreadID)
         * smoothstep(0.0, 0.20, motion.convexity) * (1.0 - smoothstep(0.10, 0.36, along));
     residual.r *= exp2(-_Step * 7.0 * focus * (1.0 - support));
     float2 injection = 1.0 - exp(-_Step * float2(crest * 7.5, shore * 6.0));
+    uint index = id.y * width + id.x;
+    float landed = _LandingFoam[index] / 4096.0;
+    _LandingFoam[index] = 0;
+    injection.r += (1.0 - injection.r) * (1.0 - exp(-0.84 * landed));
     float wet = smoothstep(-0.028, 0.005, h - _Bed.Load(int3(bedCell + _Padding, 0)));
     _Next[id] = saturate(residual + (1.0 - residual) * injection) * wet;
 }

@@ -41,7 +41,8 @@ namespace WaterRendering
         MaterialPropertyBlock block;
         Matrix4x4 lastTransform;
         Bounds area;
-        int updateKernel;
+        int updateKernel, collectKernel;
+        GraphicsBuffer landingFoam;
         bool rebuild;
 
         void OnEnable()
@@ -83,6 +84,8 @@ namespace WaterRendering
             }
             sceneHistory.Release();
             gameHistory.Release();
+            landingFoam?.Dispose();
+            landingFoam = null;
             DisposeTexture(detail);
             DisposeTexture(bed);
             detail = null;
@@ -116,6 +119,9 @@ namespace WaterRendering
             simulation.Dispatch(bake, DetailSize / 8, DetailSize / 8, 1);
             detail.GenerateMips();
             updateKernel = simulation.FindKernel("UpdateFoam");
+            collectKernel = simulation.FindKernel("CollectImpacts");
+            landingFoam = new GraphicsBuffer(GraphicsBuffer.Target.Structured, resolution * resolution, sizeof(uint));
+            landingFoam.SetData(new uint[resolution * resolution]);
             rebuild = false;
         }
 
@@ -158,7 +164,7 @@ namespace WaterRendering
             }
             float dt = now - history.lastTime;
             if (history.lastTime < 0 || dt < 0 || dt >= Interval - 0.001f)
-                Advance(history, window, water, now, dt);
+                Advance(history, window, water, now, dt, camera);
 
             // Rebind on every camera switch, including frames with no GPU step.
             var a = history.area;
@@ -170,7 +176,7 @@ namespace WaterRendering
             surface.SetPropertyBlock(block);
         }
 
-        void Advance(History history, Bounds window, Material water, float now, float dt)
+        void Advance(History history, Bounds window, Material water, float now, float dt, Camera camera)
         {
             bool reset = history.lastTime < 0 || dt < 0 || dt > 0.25f;
             Vector3 shift = window.min - history.area.min;
@@ -187,6 +193,16 @@ namespace WaterRendering
             Vector3 scale = transform.lossyScale;
             simulation.SetVector("_Scale", new Vector4(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 0));
             simulation.SetInt("_Padding", WaterShoreHeight.Padding);
+            // Scratch space is cleared by UpdateFoam before the next camera.
+            var impacts = spray ? spray.ImpactsFor(camera) : null;
+            if (impacts != null)
+            {
+                simulation.SetInt("_FoamResolution", resolution);
+                simulation.SetBuffer(collectKernel, "_Impacts", impacts);
+                simulation.SetBuffer(collectKernel, "_LandingFoam", landingFoam);
+                simulation.Dispatch(collectKernel, (impacts.count + 63) / 64, 1, 1);
+            }
+            simulation.SetBuffer(updateKernel, "_LandingFoam", landingFoam);
             simulation.SetTexture(updateKernel, "_Bed", bed);
             simulation.SetTexture(updateKernel, "_Previous", history.previous);
             simulation.SetTexture(updateKernel, "_Next", history.next);

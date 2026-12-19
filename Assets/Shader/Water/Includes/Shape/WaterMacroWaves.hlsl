@@ -7,6 +7,8 @@
 #include "WaterSpectrum.hlsl"
 #include "WaterRandom.hlsl"
 
+#include "WaterCrestShape.hlsl"
+
 WaveResult EvaluateMacroWaves(
     float2 positionOS,
     float time,
@@ -20,6 +22,8 @@ WaveResult EvaluateMacroWaves(
     heightVariance = 0.0;
     transport = (MacroWaveTransport)0;
     float3 strainBound = 0.0;
+    float2 riseGradient = 0.0;
+    float3 compressionDerivative = 0.0; // grid XZ and time
     WaveResult total = (WaveResult)0;
 
     SpectrumGridParameters grid;
@@ -83,6 +87,9 @@ WaveResult EvaluateMacroWaves(
             float2 velocity = omega * waveResult.height * wave.direction;
             crestMotion.velocity.xz += velocity;
             crestMotion.velocity.y -= omega * wave.amplitude * cos(phase);
+            riseGradient += velocity * k;
+            compressionDerivative += k * float3(waveResult.dhdx, waveResult.dhdz,
+                -omega * wave.amplitude * cos(phase));
             crestMotion.convexity += k * k * waveResult.height;
             crestMotion.compression += k * waveResult.height; // -div(horizontal displacement)
 
@@ -105,6 +112,8 @@ WaveResult EvaluateMacroWaves(
     transport.displacement *= transportScale;
     transport.gradient *= transportScale;
     transport.velocity *= transportScale;
+    if (parameters.openSea > 0.5)
+        ShapeBreakingCrest(riseGradient, compressionDerivative, total, crestMotion);
     return total;
 }
 
