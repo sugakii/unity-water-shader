@@ -41,7 +41,8 @@ float2 CurrentWS(CrestMotion motion)
 // Empirical breaking proxy. The spectrum alone decides how often crests reach this region.
 float CrestStrength(float excess, CrestMotion motion)
 {
-    return saturate(excess / 0.12) * smoothstep(0.06, 0.22, motion.compression);
+    return saturate(excess / 0.12 * (1.0 + 0.35 * motion.breaking))
+        * smoothstep(0.06, 0.22, motion.compression);
 }
 
 [numthreads(64,1,1)]

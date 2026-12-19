@@ -41,6 +41,7 @@ struct MacroWaveTransport
 // Unscaled orbital velocity and local crest shape, in surface coordinates.
 struct CrestMotion
 {
+    float breaking;
     float3 velocity;
     float convexity;
     float compression;

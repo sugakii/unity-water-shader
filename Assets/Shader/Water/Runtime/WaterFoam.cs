@@ -136,6 +136,7 @@ namespace WaterRendering
             bool reset = lastTime < 0 || dt < 0 || dt > 0.25f;
             lastTime = now;
             WaterSimulationInputs.Bind(simulation, water, area, now);
+            WaterSimulationInputs.BindShelf(simulation, updateKernel, water);
             simulation.SetInt("_Reset", reset ? 1 : 0);
             simulation.SetFloat("_Step", reset ? Interval : dt);
             simulation.SetFloat("_MinHeight", spray ? spray.MinimumHeight : standaloneCrestHeight);

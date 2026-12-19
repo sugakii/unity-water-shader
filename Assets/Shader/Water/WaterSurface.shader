@@ -24,6 +24,9 @@ Shader "Custom/FirstShader"
         // 波浪频谱生成
         [Header(Wave Simulation)]
         [Toggle] _OpenSea("Open Sea Grid", Float) = 0
+        _ShoalingStrength("Shoaling Strength", Range(0, 1)) = 0
+        [HideInInspector] _ShelfDepth("Shelf depth", 2D) = "black" {}
+        [HideInInspector] _ShelfSpan("Shelf span", Float) = 0
         _WindDirection("Wind Direction", Vector) = (1, 0, 0, 0)
         _WindSpeed("Wind Speed", Float) = 8
         _SpectrumStrength("Spectrum Strength", Float) = 0.001
@@ -64,7 +67,7 @@ Shader "Custom/FirstShader"
 
         // 调试可视化
         [Header(Debug)]
-        [IntRange] _DebugView("Debug View", Range(0, 14)) = 0
+        [IntRange] _DebugView("Debug View", Range(0, 16)) = 0
         _SlopeDebugScale("Slope Debug Scale", Float) = 2
 
         // 反射与镜面高光
@@ -110,6 +113,7 @@ Shader "Custom/FirstShader"
             HLSLPROGRAM
 
             #pragma vertex vert
+            #pragma target 3.5
             #pragma fragment frag
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
@@ -119,6 +123,7 @@ Shader "Custom/FirstShader"
 
             // 功能总入口
             #include "Includes/WaterWaves.hlsl"
+            #include "Includes/Shape/WaterShoaling.hlsl"
             #include "Includes/WaterAppearance.hlsl"
             #include "Includes/Appearance/WaterFoam.hlsl"
 
@@ -133,7 +138,7 @@ Shader "Custom/FirstShader"
                 float2 positionOS : TEXCOORD0;
                 float2 macroSlope : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
-                float2 macroHeightData : TEXCOORD3; // 宏观位移高度、高度方差
+                float4 macroHeightData : TEXCOORD3; // 高度、方差、浅水权重、破碎权重
                 float2 macroDisplacement : TEXCOORD4;
                 float4 macroJacobian : TEXCOORD5;
             };
@@ -152,6 +157,8 @@ Shader "Custom/FirstShader"
 
                 float4 _WindDirection;
                 float _OpenSea;
+                float _ShoalingStrength;
+                float _ShelfSpan;
                 float _WindSpeed;
                 float _SpectrumStrength;
 
@@ -245,6 +252,9 @@ Shader "Custom/FirstShader"
                     transport.gradient *= fade;
                 }
                 WaterOrbit orbit = CalculateWaterOrbit(positionOS.xz, area, transport, _OpenSea);
+                float verticalVelocity = 0;
+                float2 shelf = ShapeShelfWave(positionOS.xz, orbit, macroHeightVariance,
+                    _OpenSea * _ShoalingStrength, _ShelfSpan, waves, verticalVelocity);
                 positionOS.xz += orbit.displacement;
                 positionOS.y += waves.height;
 
@@ -252,7 +262,7 @@ Shader "Custom/FirstShader"
 
                 // 传递宏观坡度
                 OUT.macroSlope = float2(waves.dhdx, waves.dhdz);
-                OUT.macroHeightData = float2(waves.height, macroHeightVariance);
+                OUT.macroHeightData = float4(waves.height, macroHeightVariance, shelf);
                 OUT.macroDisplacement = orbit.displacement;
                 OUT.macroJacobian = orbit.jacobian;
 
@@ -264,6 +274,8 @@ Shader "Custom/FirstShader"
 
             half4 frag(Varyings IN) : SV_Target
             {
+                if (_DebugView > 15.5) return half4(IN.macroHeightData.www, 1);
+                if (_DebugView > 14.5) return half4(IN.macroHeightData.zzz, 1);
                 // 在片元阶段组装微观参数
                 MicroParameters microParameters;
                 microParameters.windDirection = _WindDirection.xy;

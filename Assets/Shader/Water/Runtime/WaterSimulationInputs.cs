@@ -29,5 +29,13 @@ namespace WaterRendering
             shader.SetFloat("_Seed", water.GetFloat("_RandomSeed"));
             shader.SetFloat("_WaveTime", time);
         }
+
+        public static void BindShelf(ComputeShader shader, int kernel, Material water)
+        {
+            Texture map = water.HasProperty("_ShelfDepth") ? water.GetTexture("_ShelfDepth") : null;
+            shader.SetTexture(kernel, "_ShelfDepth", map ? map : Texture2D.blackTexture);
+            shader.SetFloat("_ShoalingStrength", map ? water.GetFloat("_ShoalingStrength") : 0f);
+            shader.SetFloat("_ShelfSpan", map ? water.GetFloat("_ShelfSpan") : 0f);
+        }
     }
 }

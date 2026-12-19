@@ -3,11 +3,13 @@
 
 #include "WaterMacroWaves.hlsl"
 #include "WaterOrbit.hlsl"
+#include "WaterShoaling.hlsl"
 
 float4 _Area; // min XZ, size XZ in object space
 float4 _Wind; // direction XY, speed, spectrum strength
 float2 _GridDelta;
 float _OpenSea;
+float _ShoalingStrength, _ShelfSpan;
 float _Seed, _WaveTime, _Step, _MinHeight;
 uint _Reset;
 
@@ -25,6 +27,9 @@ WaveResult GridSurface(float2 q, out CrestMotion motion, out WaterOrbit orbit)
     MacroWaveTransport transport;
     WaveResult wave = EvaluateMacroWaves(q, _WaveTime, p, variance, transport, motion);
     orbit = CalculateWaterOrbit(q, _Area, transport, _OpenSea);
+    float2 shelf = ShapeShelfWave(q, orbit, variance, _OpenSea * _ShoalingStrength, _ShelfSpan,
+        wave, motion.velocity.y);
+    motion.breaking = shelf.y;
     float2 slope = WaterSlopeToSurface(InverseWaterJacobian(orbit.jacobian), float2(wave.dhdx, wave.dhdz));
     wave.dhdx = slope.x;
     wave.dhdz = slope.y;

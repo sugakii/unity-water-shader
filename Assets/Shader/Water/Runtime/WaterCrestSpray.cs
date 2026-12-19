@@ -101,6 +101,8 @@ namespace WaterRendering
             lastTime = now;
             var window = WaterSimulationInputs.Window(water, mesh.sharedMesh.bounds, 20f);
             WaterSimulationInputs.Bind(simulation, water, window, now);
+            WaterSimulationInputs.BindShelf(simulation, detect, water);
+            WaterSimulationInputs.BindShelf(simulation, simulate, water);
             simulation.SetFloat("_Step", reset ? 0 : dt);
             simulation.SetInt("_Reset", reset ? 1 : 0);
             simulation.SetFloat("_MinHeight", minimumHeight);
