@@ -57,7 +57,23 @@ void DetectCrests(uint id : SV_DispatchThreadID)
 
     // Fixed jitter prevents a regular grid without changing the probe every frame.
     float2 jitter = float2(MicroWaveRandom(id, 71, _Seed), MicroWaveRandom(id, 72, _Seed));
-    e.center = _Area.xy + (float2(id % _Cells, id / _Cells) + lerp(0.18, 0.82, jitter)) * _Area.zw / _Cells;
+    int2 slot = int2(id % _Cells, id / _Cells);
+    float2 pitch = _Area.zw / _Cells;
+    if (_OpenSea > 0.5)
+    {
+        // Ring addressing keeps overlapping probes, random seeds and cooldowns
+        // fixed to the same world patches while the window advances.
+        int2 shift = int2(round((_Area.xy + 0.5 * _Area.zw) / pitch));
+        // Cells is a power of two. The mask also wraps negative offsets.
+        slot = (slot - shift) & int(_Cells - 1u);
+    }
+    float2 center = _Area.xy + (float2(slot) + lerp(0.18, 0.82, jitter)) * pitch;
+    if (any(abs(center - e.center) > pitch))
+    {
+        e.cooldown = 0;
+        e.armed = 1;
+    }
+    e.center = center;
     CrestMotion motion;
     WaterOrbit orbit;
     WaveResult wave = GridSurface(e.center, motion, orbit);
@@ -96,7 +112,9 @@ Drop LaunchDrop(Emitter e, uint id)
     // An uneven, bowed lip. Keep the centre sample on the actual qualifying crest.
     float2 offset = side * across + saturate(abs(side)) *
         (0.82 * shift * across + (1.60 * jitter - 2.0 * edge * edge) * e.forwardWS);
-    offset *= 0.030;
+    // Spread the existing lanes along the crest, rather than stacking them
+    // into a narrow jet. Every lane still has to qualify at its own position.
+    offset *= lerp(0.030, 0.055, saturate(_OpenSea * float(e.emitCount) / _DropsPerCell));
     float2 xz = e.center + mul((float3x3)_WorldToWater, float3(offset.x, 0, offset.y)).xz;
     if (any(xz < _Area.xy) || any(xz > _Area.xy + _Area.zw)) return d;
 

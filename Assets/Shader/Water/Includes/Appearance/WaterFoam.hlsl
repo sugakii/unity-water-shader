@@ -10,7 +10,7 @@ float _FoamValid;
 
 // The history field and detail share the original grid coordinates.
 float3 WaterFoamCoverage(float2 positionOS, float2 displacement, float2 slope,
-    float2 strength, float detailSize, float time, float openSea)
+    float2 strength, float detailSize, float time, float openSea, float viewElevation)
 {
     if (_FoamValid < 0.5 || !any(strength > 0.0)) return 0;
     float2 fieldUV = (positionOS - displacement - _FoamArea.xy) / max(_FoamArea.zw, 1e-5);
@@ -31,6 +31,17 @@ float3 WaterFoamCoverage(float2 positionOS, float2 displacement, float2 slope,
     float islands = smoothstep(0.59, 0.81, patch + 0.32 * (bubbles - 0.4) + 0.35 * density);
     float froth = smoothstep(0.22, 0.58, bubbles + 0.22 * (fine.r - 0.5));
     float coverage = saturate(opacity * (0.085 + islands * (0.56 + 0.86 * froth)));
+    // At grazing angles the narrow crest projects to a few pixels and small
+    // bubbles disappear in the mip chain. Keep their mean optical coverage.
+    float grazing = openSea * (1.0 - smoothstep(0.12, 0.52, viewElevation));
+    float cap = saturate(field.r * strength.x);
+    // Break up the silhouette at a larger scale than the individual bubbles.
+    // Sample before the micro-slope warp so its derivatives do not erase these islands.
+    float2 patchUV = (positionOS - displacement) / max(1.6 * detailSize, 0.1);
+    float macroPatch = SAMPLE_TEXTURE2D(_FoamDetail, sampler_FoamDetail, patchUV + drift).r;
+    float envelope = smoothstep(0.35, 0.70, lerp(patch, macroPatch, 0.72) + 0.10 * cap);
+    float veil = cap * (0.09 + 0.91 * envelope);
+    coverage = lerp(coverage, max(coverage, 1.0 - (1.0 - veil) * (1.0 - veil)), grazing);
     return float3(field, coverage);
 }
 

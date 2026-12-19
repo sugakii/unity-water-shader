@@ -41,19 +41,19 @@ Shader "Custom/Water/Crest Spray"
                 Drop b = _Drops[id + 1];
                 if (b.radius <= 0.0 || abs(a.age - b.age) > 0.001) return o;
                 float span = distance(a.positionWS, b.positionWS);
-                float tear = (1.0 - smoothstep(0.045, 0.105, span))
+                float tear = (1.0 - smoothstep(0.065, 0.14, span))
                     * (1.0 - smoothstep(0.025, 0.14, a.age));
                 if (tear <= 0.0) return o;
 
                 float2 uv = corner * 0.5 + 0.5;
                 float3 tip = lerp(a.positionWS, b.positionWS, uv.x);
                 float3 velocity = lerp(a.velocityWS, b.velocityWS, uv.x);
-                float trail = min(a.age, 0.048) * (1.0 - uv.y);
+                float trail = min(a.age, 0.075) * (1.0 - uv.y);
                 float3 pos = tip - velocity * trail;
                 pos.y -= 4.905 * trail * trail;
                 o.positionCS = TransformWorldToHClip(pos);
                 o.uv = float2(float(id % _DropsPerCell) + uv.x, uv.y);
-                o.alpha = tear * saturate((a.radius + b.radius) * 68.0);
+                o.alpha = tear * saturate((a.radius + b.radius) * 84.0);
                 o.sun = float2(a.age, frac(float(id / _DropsPerCell) * 0.618034) * 17.0);
                 o.sheet = 1.0;
                 return o;
@@ -82,13 +82,13 @@ Shader "Custom/Water/Crest Spray"
                     max(_ScaledScreenParams.y * abs(UNITY_MATRIX_P._m11), 0.01);
                 // A few fast-dispersing flecks soften each burst during launch.
                 o.mist = frac(float(id) * 0.618034) < 0.18 ? 1.0 : 0.0;
-                float radius = max(d.radius, 0.95 * pixel);
-                float width = lerp(radius, d.radius * 2.3 + d.age * 0.09, o.mist);
+                float radius = max(d.radius, 1.18 * pixel);
+                float width = lerp(radius, d.radius * 3.0 + min(d.age, 0.16) * 0.17, o.mist);
                 float stretch = 1.0 + min(1.2, speed * 0.52);
                 center.xy += width * (across * o.uv.x + axis * o.uv.y * stretch);
                 o.positionCS = mul(UNITY_MATRIX_P, float4(center, 1));
-                o.alpha = lerp(saturate(d.radius / radius) * (1.0 - smoothstep(0.22, 0.58, d.age)),
-                    0.26 * (1.0 - smoothstep(0.0, 0.16, d.age)), o.mist);
+                o.alpha = lerp(sqrt(saturate(d.radius / radius)) * (1.0 - smoothstep(0.22, 0.58, d.age)),
+                    0.50 * (1.0 - smoothstep(0.035, 0.20, d.age)), o.mist);
                 o.alpha *= lerp(0.22, 1.0, smoothstep(0.0, 0.025, d.age));
                 float2 light = mul((float3x3)UNITY_MATRIX_V, _MainLightPosition.xyz).xy;
                 o.sun = float2(dot(light, across), dot(light, axis));
@@ -103,12 +103,12 @@ Shader "Custom/Water/Crest Spray"
                     float x = i.uv.x + i.sun.y, y = i.uv.y;
                     float strands = 0.5 + 0.26 * sin(x * 3.1 + y * 2.4)
                         + 0.14 * sin(x * 8.3 - y * 5.5) + 0.10 * cos(x * 15.4 + y * 8.0);
-                    float thickness = y * 0.84 + strands - 0.70 - i.sun.x * 4.6;
+                    float thickness = y * 0.84 + strands - 0.62 - i.sun.x * 3.6;
                     float aa = clamp(fwidth(thickness), 0.18, 0.38);
                     float film = smoothstep(-aa, aa, thickness) * smoothstep(0.10, 0.82, y);
                     float lip = smoothstep(0.72, 1.0, y + 0.32 * (strands - 0.5));
-                    half3 tint = half3(0.24, 0.56, 0.64) + _MainLightColor.rgb * (0.14 + 0.54 * lip);
-                    return half4(tint, film * i.alpha * (0.19 + 0.47 * lip) * (0.35 + strands));
+                    half3 tint = half3(0.34, 0.62, 0.70) + _MainLightColor.rgb * (0.22 + 0.54 * lip);
+                    return half4(tint, saturate(film * i.alpha * (0.42 + 0.45 * lip) * (0.50 + strands)));
                 }
                 float2 uv = float2(i.uv.x * (1.2 - 0.32 * i.uv.y), i.uv.y);
                 float r2 = dot(uv, uv);
@@ -118,7 +118,7 @@ Shader "Custom/Water/Crest Spray"
                 float glint = exp2(-9.0 * dot(offset, offset));
                 float rim = smoothstep(0.32, 0.9, r2);
                 half3 color = half3(0.37, 0.66, 0.76) + _MainLightColor.rgb * (0.12 + glint * 1.2 + rim * 0.09);
-                float opacity = lerp(0.34 + glint * 0.55 + rim * 0.10, exp2(-5.0 * r2), i.mist);
+                float opacity = lerp(0.49 + glint * 0.49 + rim * 0.10, exp2(-4.0 * r2), i.mist);
                 return half4(color, coverage * i.alpha * opacity);
             }
             ENDHLSL

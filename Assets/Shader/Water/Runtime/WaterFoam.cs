@@ -19,11 +19,28 @@ namespace WaterRendering
         MeshFilter mesh;
         WaterCrestSpray spray;
         Texture2D bed;
-        RenderTexture previous, next, detail;
+        // Scene View and Game View have different origins and update rates.
+        sealed class History
+        {
+            public RenderTexture previous, next;
+            public Bounds area;
+            public float lastTime = -1f;
+
+            public void Release()
+            {
+                DisposeTexture(previous);
+                DisposeTexture(next);
+                previous = next = null;
+                lastTime = -1f;
+            }
+        }
+
+        readonly History sceneHistory = new History();
+        readonly History gameHistory = new History();
+        RenderTexture detail;
         MaterialPropertyBlock block;
         Matrix4x4 lastTransform;
         Bounds area;
-        float lastTime;
         int updateKernel;
         bool rebuild;
 
@@ -64,11 +81,11 @@ namespace WaterRendering
                 block.SetTexture("_FoamDetail", Texture2D.blackTexture);
                 surface.SetPropertyBlock(block);
             }
-            DisposeTexture(previous);
-            DisposeTexture(next);
+            sceneHistory.Release();
+            gameHistory.Release();
             DisposeTexture(detail);
             DisposeTexture(bed);
-            previous = next = detail = null;
+            detail = null;
             bed = null;
         }
 
@@ -93,8 +110,6 @@ namespace WaterRendering
             resolution = area != mesh.sharedMesh.bounds ? 256 : 128;
             lastTransform = transform.localToWorldMatrix;
             bed = WaterShoreHeight.Bake(transform, area, staticShores, resolution);
-            previous = Allocate(resolution, "Foam A");
-            next = Allocate(resolution, "Foam B");
             detail = Allocate(DetailSize, "Foam lace", true);
             int bake = simulation.FindKernel("BakeDetail");
             simulation.SetTexture(bake, "_Detail", detail);
@@ -102,40 +117,67 @@ namespace WaterRendering
             detail.GenerateMips();
             updateKernel = simulation.FindKernel("UpdateFoam");
             rebuild = false;
-            lastTime = -1;
         }
 
         void UpdateForCamera(ScriptableRenderContext context, Camera camera)
         {
             if (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView) return;
             if ((camera.cullingMask & (1 << gameObject.layer)) == 0 || !surface.enabled || surface.forceRenderingOff) return;
-            SimulateAt(Application.isPlaying ? Time.time : Time.realtimeSinceStartup);
+            SimulateAt(Application.isPlaying ? Time.time : Time.realtimeSinceStartup, camera);
         }
 
-        void SimulateAt(float now)
+        void SimulateAt(float now, Camera camera)
         {
             if (!simulation || !mesh.sharedMesh || !SystemInfo.supportsComputeShaders ||
                 !SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.RGHalf))
             {
-                if (previous) Release();
+                if (detail) Release();
                 return;
             }
             Material water = surface.sharedMaterial;
             if (!water || !water.HasProperty("_CrestFoamStrength") ||
                 (water.GetFloat("_CrestFoamStrength") <= 0 && water.GetFloat("_ShoreFoamStrength") <= 0))
             {
-                if (previous) Release();
+                if (detail) Release();
                 return;
             }
             var window = WaterSimulationInputs.Window(water, mesh.sharedMesh.bounds, 40f);
-            if (rebuild || !previous || !previous.IsCreated() || !next.IsCreated() || !detail.IsCreated() ||
+            if (rebuild || !detail || !detail.IsCreated() ||
                 lastTransform != transform.localToWorldMatrix || area != window) Initialize(window);
 
-            float dt = now - lastTime;
-            if (lastTime >= 0 && dt >= 0 && dt < Interval - 0.001f) return;
-            bool reset = lastTime < 0 || dt < 0 || dt > 0.25f;
-            lastTime = now;
-            WaterSimulationInputs.Bind(simulation, water, area, now);
+            // Static collider maps use the baked grid origin. Only an open sea
+            // without those colliders can move its history independently.
+            if (staticShores == null || staticShores.Length == 0)
+                window = WaterSimulationInputs.FollowView(window, mesh.sharedMesh.bounds, resolution, transform, camera);
+            History history = camera.cameraType == CameraType.SceneView ? sceneHistory : gameHistory;
+            if (!history.previous || !history.previous.IsCreated() || !history.next || !history.next.IsCreated())
+            {
+                history.Release();
+                history.previous = Allocate(resolution, "Foam A");
+                history.next = Allocate(resolution, "Foam B");
+            }
+            float dt = now - history.lastTime;
+            if (history.lastTime < 0 || dt < 0 || dt >= Interval - 0.001f)
+                Advance(history, window, water, now, dt);
+
+            // Rebind on every camera switch, including frames with no GPU step.
+            var a = history.area;
+            surface.GetPropertyBlock(block);
+            block.SetVector("_FoamArea", new Vector4(a.min.x, a.min.z, a.size.x, a.size.z));
+            block.SetTexture("_FoamField", history.previous);
+            block.SetTexture("_FoamDetail", detail);
+            block.SetFloat("_FoamValid", 1f);
+            surface.SetPropertyBlock(block);
+        }
+
+        void Advance(History history, Bounds window, Material water, float now, float dt)
+        {
+            bool reset = history.lastTime < 0 || dt < 0 || dt > 0.25f;
+            Vector3 shift = window.min - history.area.min;
+            history.lastTime = now;
+            history.area = window;
+            WaterSimulationInputs.Bind(simulation, water, window, now);
+            simulation.SetVector("_HistoryShift", new Vector4(shift.x / window.size.x, shift.z / window.size.z, 0, 0));
             WaterSimulationInputs.BindShelf(simulation, updateKernel, water);
             simulation.SetInt("_Reset", reset ? 1 : 0);
             simulation.SetFloat("_Step", reset ? Interval : dt);
@@ -146,17 +188,10 @@ namespace WaterRendering
             simulation.SetVector("_Scale", new Vector4(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 0));
             simulation.SetInt("_Padding", WaterShoreHeight.Padding);
             simulation.SetTexture(updateKernel, "_Bed", bed);
-            simulation.SetTexture(updateKernel, "_Previous", previous);
-            simulation.SetTexture(updateKernel, "_Next", next);
+            simulation.SetTexture(updateKernel, "_Previous", history.previous);
+            simulation.SetTexture(updateKernel, "_Next", history.next);
             simulation.Dispatch(updateKernel, resolution / 8, resolution / 8, 1);
-            (previous, next) = (next, previous);
-
-            surface.GetPropertyBlock(block);
-            block.SetVector("_FoamArea", new Vector4(area.min.x, area.min.z, area.size.x, area.size.z));
-            block.SetTexture("_FoamField", previous);
-            block.SetTexture("_FoamDetail", detail);
-            block.SetFloat("_FoamValid", 1f);
-            surface.SetPropertyBlock(block);
+            (history.previous, history.next) = (history.next, history.previous);
         }
     }
 }

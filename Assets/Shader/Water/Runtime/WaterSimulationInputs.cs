@@ -4,8 +4,7 @@ namespace WaterRendering
 {
     internal static class WaterSimulationInputs
     {
-        // Only simulate persistent effects near the showcase camera. The wave
-        // coordinates remain in the original object space on both grids.
+        // Wave coordinates remain in the original object space on both grids.
         public static Bounds Window(Material water, Bounds bounds, float span)
         {
             if (water.HasProperty("_OpenSea") && water.GetFloat("_OpenSea") > 0.5f)
@@ -14,6 +13,23 @@ namespace WaterRendering
                 bounds.size = new Vector3(Mathf.Min(span, size.x), size.y, Mathf.Min(span, size.z));
             }
             return bounds;
+        }
+
+        // Advance by whole cells. Aim toward the visible water without making the
+        // footprint depend on the horizon ray (unstable at grazing angles).
+        public static Bounds FollowView(Bounds window, Bounds mesh, int cells, Transform water, Camera camera)
+        {
+            if (window == mesh) return window;
+            Vector3 eye = water.InverseTransformPoint(camera.transform.position);
+            Vector3 forward = water.InverseTransformDirection(camera.transform.forward);
+            Vector2 target = new Vector2(eye.x, eye.z) +
+                new Vector2(forward.x, forward.z) * (0.22f * window.size.x);
+            float step = window.size.x / cells;
+            // Stay inside the region of full geometric waves on the open sea mesh.
+            target = Vector2.ClampMagnitude(target, 44f - window.extents.x - step);
+            window.center = new Vector3(Mathf.Round(target.x / step) * step, window.center.y,
+                Mathf.Round(target.y / step) * step);
+            return window;
         }
 
         public static void Bind(ComputeShader shader, Material water, Bounds bounds, float time)

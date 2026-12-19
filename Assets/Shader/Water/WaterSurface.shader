@@ -413,7 +413,8 @@ Shader "Custom/FirstShader"
                 );
 
                 float3 foam = WaterFoamCoverage(IN.positionOS, IN.macroDisplacement, microSlope,
-                    float2(_CrestFoamStrength, _ShoreFoamStrength), _FoamDetailSize, _Time.y, _OpenSea);
+                    float2(_CrestFoamStrength, _ShoreFoamStrength), _FoamDetailSize, _Time.y, _OpenSea,
+                    abs(dot(viewDirWS, TransformObjectToWorldNormal(float3(0, 1, 0)))));
                 if (_DebugView > 13.5) return half4(foam.zzz, 1);
                 if (_DebugView > 12.5) return half4(foam.yyy, 1);
                 if (_DebugView > 11.5) return half4(foam.xxx, 1);

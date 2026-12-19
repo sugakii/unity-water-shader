@@ -21,10 +21,30 @@ namespace WaterRendering
         public float MinimumHeight => minimumHeight;
         MeshRenderer surface;
         MeshFilter mesh;
-        GraphicsBuffer emitters, drops;
-        Material spray;
+        sealed class SimulationState
+        {
+            public GraphicsBuffer emitters, drops;
+            public Material spray;
+            public float lastTime = -1f;
+
+            public void Release()
+            {
+                emitters?.Dispose();
+                drops?.Dispose();
+                emitters = drops = null;
+                if (spray)
+                {
+                    if (Application.isPlaying) Destroy(spray);
+                    else DestroyImmediate(spray);
+                }
+                spray = null;
+                lastTime = -1f;
+            }
+        }
+
+        readonly SimulationState sceneState = new SimulationState();
+        readonly SimulationState gameState = new SimulationState();
         int detect, simulate;
-        float lastTime = -1f;
 
         void OnEnable()
         {
@@ -36,32 +56,19 @@ namespace WaterRendering
         void OnDisable()
         {
             RenderPipelineManager.beginCameraRendering -= Render;
-            Release();
+            sceneState.Release();
+            gameState.Release();
         }
 
-        void Release()
-        {
-            emitters?.Dispose();
-            drops?.Dispose();
-            emitters = drops = null;
-            if (spray != null)
-            {
-                if (Application.isPlaying) Destroy(spray);
-                else DestroyImmediate(spray);
-            }
-            spray = null;
-            lastTime = -1f;
-        }
-
-        void Initialize()
+        void Initialize(SimulationState state)
         {
             detect = simulation.FindKernel("DetectCrests");
             simulate = simulation.FindKernel("SimulateDrops");
-            emitters = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Cells * Cells, 32);
-            drops = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, 32);
-            spray = new Material(sprayShader) { hideFlags = HideFlags.HideAndDontSave };
-            spray.SetBuffer("_Drops", drops);
-            spray.SetInt("_DropsPerCell", DropsPerCell);
+            state.emitters = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Cells * Cells, 32);
+            state.drops = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, 32);
+            state.spray = new Material(sprayShader) { hideFlags = HideFlags.HideAndDontSave };
+            state.spray.SetBuffer("_Drops", state.drops);
+            state.spray.SetInt("_DropsPerCell", DropsPerCell);
         }
 
         void Render(ScriptableRenderContext context, Camera camera)
@@ -77,15 +84,16 @@ namespace WaterRendering
 
             // Match URP's _Time.y in both the player and the editor.
             float now = Application.isPlaying ? Time.time : Time.realtimeSinceStartup;
-            if (spray == null || spray.shader != sprayShader)
+            var state = camera.cameraType == CameraType.SceneView ? sceneState : gameState;
+            if (state.spray == null || state.spray.shader != sprayShader)
             {
-                Release();
-                Initialize();
+                state.Release();
+                Initialize(state);
             }
-            if (now != lastTime) Step(water, now);
+            if (now != state.lastTime) Step(water, now, camera, state);
             var bounds = surface.bounds;
             bounds.Expand(4f);
-            var draw = new RenderParams(spray)
+            var draw = new RenderParams(state.spray)
             {
                 camera = camera, layer = gameObject.layer, worldBounds = bounds,
                 shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false
@@ -94,12 +102,13 @@ namespace WaterRendering
             Graphics.RenderPrimitives(draw, MeshTopology.Triangles, 12 * Capacity);
         }
 
-        void Step(Material water, float now)
+        void Step(Material water, float now, Camera camera, SimulationState state)
         {
-            float dt = now - lastTime;
-            bool reset = lastTime < 0 || dt < 0 || dt > 0.25f;
-            lastTime = now;
+            float dt = now - state.lastTime;
+            bool reset = state.lastTime < 0 || dt < 0 || dt > 0.25f;
+            state.lastTime = now;
             var window = WaterSimulationInputs.Window(water, mesh.sharedMesh.bounds, 20f);
+            window = WaterSimulationInputs.FollowView(window, mesh.sharedMesh.bounds, Cells, transform, camera);
             WaterSimulationInputs.Bind(simulation, water, window, now);
             WaterSimulationInputs.BindShelf(simulation, detect, water);
             WaterSimulationInputs.BindShelf(simulation, simulate, water);
@@ -112,10 +121,10 @@ namespace WaterRendering
             simulation.SetInt("_DropsPerCell", DropsPerCell);
             simulation.SetMatrix("_WaterToWorld", transform.localToWorldMatrix);
             simulation.SetMatrix("_WorldToWater", transform.worldToLocalMatrix);
-            simulation.SetBuffer(detect, "_Emitters", emitters);
+            simulation.SetBuffer(detect, "_Emitters", state.emitters);
             simulation.Dispatch(detect, (Cells * Cells + 63) / 64, 1, 1);
-            simulation.SetBuffer(simulate, "_Emitters", emitters);
-            simulation.SetBuffer(simulate, "_Drops", drops);
+            simulation.SetBuffer(simulate, "_Emitters", state.emitters);
+            simulation.SetBuffer(simulate, "_Drops", state.drops);
             simulation.Dispatch(simulate, (Capacity + 63) / 64, 1, 1);
         }
     }

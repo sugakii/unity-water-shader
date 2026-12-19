@@ -8,6 +8,7 @@ Texture2D<float2> _Previous;
 SamplerState sampler_Previous;
 RWTexture2D<float2> _Next;
 float3 _Scale;
+float2 _HistoryShift;
 float _ShallowDepth, _HalfLife;
 int _Padding;
 
@@ -73,13 +74,21 @@ void UpdateFoam(uint2 id : SV_DispatchThreadID)
     float apex = (1.0 - smoothstep(0.055, 0.27, along))
         * (1.0 - smoothstep(0.22, 0.82, rise));
     crest *= lerp(1.0, apex * (1.3 + 2.2 * motion.breaking), focus);
+    // A crest moving towards the viewer hides its old wake. Inject a narrow
+    // strip on its rising face while it is still compressed and convex.
+    float front = smoothstep(_MinHeight, _MinHeight + 0.14, h)
+        * smoothstep(0.12, 0.33, motion.compression)
+        * smoothstep(0.04, 0.36, motion.convexity)
+        * smoothstep(0.03, 0.28, rise) * (1.0 - smoothstep(0.65, 1.25, rise))
+        * (1.0 - smoothstep(0.16, 0.37, along));
+    crest = max(crest, focus * front * (2.6 + motion.breaking));
 
     float2 previous = 0.0;
     if (_Reset == 0)
     {
         float2 relativeFlow = (flow + backwash) / _Scale.xz - orbit.velocity;
         float2 gridFlow = WaterVectorToGrid(InverseWaterJacobian(orbit.jacobian), relativeFlow);
-        float2 from = uv - gridFlow * _Step / _Area.zw;
+        float2 from = uv + _HistoryShift - gridFlow * _Step / _Area.zw;
         if (all(from >= 0.0) && all(from <= 1.0))
             previous = _Previous.SampleLevel(sampler_Previous, from, 0);
     }
