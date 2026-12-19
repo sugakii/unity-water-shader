@@ -12,12 +12,14 @@ struct WaterOrbit
     float4 jacobian;
 };
 
-WaterOrbit CalculateWaterOrbit(float2 q, float4 area, MacroWaveTransport transport)
+WaterOrbit CalculateWaterOrbit(float2 q, float4 area, MacroWaveTransport transport, float openSea)
 {
     float2 size = max(area.zw, 1e-4);
     float2 at = q - area.xy;
     float2 width = min(1.5, 0.5 * size);
     float2 u = saturate(min(at, size - at) / width);
+    // A local simulation window in open water has no physical walls.
+    if (openSea > 0.5) u = 1.0;
     // Pin only the component perpendicular to each pool wall. A smooth length
     // limit keeps the compression bounded even when the spectrum is amplified.
     float2 weight = u * u * (3.0 - 2.0 * u);

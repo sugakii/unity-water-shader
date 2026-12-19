@@ -10,11 +10,13 @@ float _FoamValid;
 
 // The history field and detail share the original grid coordinates.
 float3 WaterFoamCoverage(float2 positionOS, float2 displacement, float2 slope,
-    float2 strength, float detailSize, float time)
+    float2 strength, float detailSize, float time, float openSea)
 {
     if (_FoamValid < 0.5 || !any(strength > 0.0)) return 0;
     float2 fieldUV = (positionOS - displacement - _FoamArea.xy) / max(_FoamArea.zw, 1e-5);
     float2 field = SAMPLE_TEXTURE2D_LOD(_FoamField, sampler_FoamField, fieldUV, 0).rg;
+    if (openSea > 0.5)
+        field *= 1.0 - smoothstep(0.36, 0.49, length(fieldUV - 0.5));
     float2 uv = (positionOS - displacement + slope * 0.047) / max(detailSize, 0.1);
     float2 drift = float2(sin(time * 0.69), cos(time * 0.87)) * 0.033;
     float2 coarse = SAMPLE_TEXTURE2D(_FoamDetail, sampler_FoamDetail, uv + drift).rg;

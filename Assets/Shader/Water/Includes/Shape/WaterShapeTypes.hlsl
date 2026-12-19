@@ -4,6 +4,7 @@
 // 整个宏观水面波浪系统的输入配置
 struct MacroParameters
 {
+    float openSea;
     float2 windDirection;
     float windSpeed;
     float spectrumStrength;

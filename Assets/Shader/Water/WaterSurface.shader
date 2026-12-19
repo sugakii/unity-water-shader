@@ -23,6 +23,7 @@ Shader "Custom/FirstShader"
 
         // 波浪频谱生成
         [Header(Wave Simulation)]
+        [Toggle] _OpenSea("Open Sea Grid", Float) = 0
         _WindDirection("Wind Direction", Vector) = (1, 0, 0, 0)
         _WindSpeed("Wind Speed", Float) = 8
         _SpectrumStrength("Spectrum Strength", Float) = 0.001
@@ -150,6 +151,7 @@ Shader "Custom/FirstShader"
                 float4 _DeepWaterColor;
 
                 float4 _WindDirection;
+                float _OpenSea;
                 float _WindSpeed;
                 float _SpectrumStrength;
 
@@ -203,6 +205,7 @@ Shader "Custom/FirstShader"
 
                 // 根据材质参数组装整个波浪系统的输入
                 MacroParameters macroParameters;
+                macroParameters.openSea = _OpenSea;
                 macroParameters.windDirection = _WindDirection.xy;
                 macroParameters.windSpeed = _WindSpeed;
                 macroParameters.spectrumStrength = _SpectrumStrength;
@@ -226,7 +229,22 @@ Shader "Custom/FirstShader"
                 float2 size = (unity_RendererBounds_Max.xz - unity_RendererBounds_Min.xz) /
                     max(scaleXZ, 1e-4);
                 float4 area = _FoamValid > 0.5 ? _FoamArea : float4(-0.5 * size, size);
-                WaterOrbit orbit = CalculateWaterOrbit(positionOS.xz, area, transport);
+                // The horizon skirt has large cells. Fade out geometric waves
+                // before the grid becomes too sparse to resolve the shortest one.
+                if (_OpenSea > 0.5)
+                {
+                    float distanceOS = length(positionOS.xz);
+                    float f = saturate((distanceOS - 44.0) / 36.0);
+                    float fade = 1.0 - f * f * (3.0 - 2.0 * f);
+                    float2 df = (-6.0 / 36.0) * f * (1.0 - f) * positionOS.xz / max(distanceOS, 1e-4);
+                    float2 slope = fade * float2(waves.dhdx, waves.dhdz) + df * waves.height;
+                    waves.height *= fade;
+                    waves.dhdx = slope.x;
+                    waves.dhdz = slope.y;
+                    transport.displacement *= fade;
+                    transport.gradient *= fade;
+                }
+                WaterOrbit orbit = CalculateWaterOrbit(positionOS.xz, area, transport, _OpenSea);
                 positionOS.xz += orbit.displacement;
                 positionOS.y += waves.height;
 
@@ -383,7 +401,7 @@ Shader "Custom/FirstShader"
                 );
 
                 float3 foam = WaterFoamCoverage(IN.positionOS, IN.macroDisplacement, microSlope,
-                    float2(_CrestFoamStrength, _ShoreFoamStrength), _FoamDetailSize, _Time.y);
+                    float2(_CrestFoamStrength, _ShoreFoamStrength), _FoamDetailSize, _Time.y, _OpenSea);
                 if (_DebugView > 13.5) return half4(foam.zzz, 1);
                 if (_DebugView > 12.5) return half4(foam.yyy, 1);
                 if (_DebugView > 11.5) return half4(foam.xxx, 1);

@@ -7,12 +7,14 @@
 float4 _Area; // min XZ, size XZ in object space
 float4 _Wind; // direction XY, speed, spectrum strength
 float2 _GridDelta;
+float _OpenSea;
 float _Seed, _WaveTime, _Step, _MinHeight;
 uint _Reset;
 
 WaveResult GridSurface(float2 q, out CrestMotion motion, out WaterOrbit orbit)
 {
     MacroParameters p;
+    p.openSea = _OpenSea;
     p.windDirection = _Wind.xy;
     p.windSpeed = _Wind.z;
     p.spectrumStrength = _Wind.w;
@@ -22,7 +24,7 @@ WaveResult GridSurface(float2 q, out CrestMotion motion, out WaterOrbit orbit)
     float variance;
     MacroWaveTransport transport;
     WaveResult wave = EvaluateMacroWaves(q, _WaveTime, p, variance, transport, motion);
-    orbit = CalculateWaterOrbit(q, _Area, transport);
+    orbit = CalculateWaterOrbit(q, _Area, transport, _OpenSea);
     float2 slope = WaterSlopeToSurface(InverseWaterJacobian(orbit.jacobian), float2(wave.dhdx, wave.dhdz));
     wave.dhdx = slope.x;
     wave.dhdz = slope.y;

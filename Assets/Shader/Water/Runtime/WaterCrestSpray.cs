@@ -99,7 +99,8 @@ namespace WaterRendering
             float dt = now - lastTime;
             bool reset = lastTime < 0 || dt < 0 || dt > 0.25f;
             lastTime = now;
-            WaterSimulationInputs.Bind(simulation, water, mesh.sharedMesh.bounds, now);
+            var window = WaterSimulationInputs.Window(water, mesh.sharedMesh.bounds, 20f);
+            WaterSimulationInputs.Bind(simulation, water, window, now);
             simulation.SetFloat("_Step", reset ? 0 : dt);
             simulation.SetInt("_Reset", reset ? 1 : 0);
             simulation.SetFloat("_MinHeight", minimumHeight);

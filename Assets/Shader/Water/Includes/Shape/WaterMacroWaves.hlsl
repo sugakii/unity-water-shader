@@ -39,6 +39,15 @@ WaveResult EvaluateMacroWaves(
                 gridZ * grid.deltaKz
             );
 
+            // A regular k-grid repeats every 2*pi/deltaK. Rotate opposite pairs
+            // together, retaining wavelengths and dispersion on the large mesh.
+            if (parameters.openSea > 0.5)
+            {
+                int pair = abs(gridX + (2 * WAVE_GRID_RADIUS + 1) * gridZ);
+                float a = (frac(float(pair) * 0.61803399) - 0.5) * 0.38;
+                waveVector = (waveVector + a * float2(-waveVector.y, waveVector.x))
+                    * rsqrt(1.0 + a * a);
+            }
             float k = length(waveVector);
 
             if (k <= 1e-6)

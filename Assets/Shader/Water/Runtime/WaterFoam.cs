@@ -12,7 +12,7 @@ namespace WaterRendering
         [SerializeField, Range(0.1f, 2f)] float halfLife = 0.52f;
         [SerializeField, Min(0)] float standaloneCrestHeight = 0.26f;
 
-        const int Resolution = 128;
+        int resolution;
         const int DetailSize = 512;
         const float Interval = 1f / 30f;
         MeshRenderer surface;
@@ -85,15 +85,16 @@ namespace WaterRendering
             return texture;
         }
 
-        void Initialize()
+        void Initialize(Bounds window)
         {
             Release();
             spray = GetComponent<WaterCrestSpray>();
-            area = mesh.sharedMesh.bounds;
+            area = window;
+            resolution = area != mesh.sharedMesh.bounds ? 256 : 128;
             lastTransform = transform.localToWorldMatrix;
-            bed = WaterShoreHeight.Bake(transform, area, staticShores, Resolution);
-            previous = Allocate(Resolution, "Foam A");
-            next = Allocate(Resolution, "Foam B");
+            bed = WaterShoreHeight.Bake(transform, area, staticShores, resolution);
+            previous = Allocate(resolution, "Foam A");
+            next = Allocate(resolution, "Foam B");
             detail = Allocate(DetailSize, "Foam lace", true);
             int bake = simulation.FindKernel("BakeDetail");
             simulation.SetTexture(bake, "_Detail", detail);
@@ -126,8 +127,9 @@ namespace WaterRendering
                 if (previous) Release();
                 return;
             }
+            var window = WaterSimulationInputs.Window(water, mesh.sharedMesh.bounds, 40f);
             if (rebuild || !previous || !previous.IsCreated() || !next.IsCreated() || !detail.IsCreated() ||
-                lastTransform != transform.localToWorldMatrix || area != mesh.sharedMesh.bounds) Initialize();
+                lastTransform != transform.localToWorldMatrix || area != window) Initialize(window);
 
             float dt = now - lastTime;
             if (lastTime >= 0 && dt >= 0 && dt < Interval - 0.001f) return;
@@ -145,7 +147,7 @@ namespace WaterRendering
             simulation.SetTexture(updateKernel, "_Bed", bed);
             simulation.SetTexture(updateKernel, "_Previous", previous);
             simulation.SetTexture(updateKernel, "_Next", next);
-            simulation.Dispatch(updateKernel, Resolution / 8, Resolution / 8, 1);
+            simulation.Dispatch(updateKernel, resolution / 8, resolution / 8, 1);
             (previous, next) = (next, previous);
 
             surface.GetPropertyBlock(block);
