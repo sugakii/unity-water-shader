@@ -26,9 +26,9 @@ Shader "Custom/FirstShader"
         [Toggle] _OpenSea("Open Sea Grid", Float) = 0
         _ShoalingStrength("Shoaling Strength", Range(0, 1)) = 0
         _PropagationStrength("Shallow Propagation", Range(0, 1)) = 0
-        _CrestTransmission("Crest Transmission",Range(0,4)) = 1.4
+        _CrestLightScale("Crest Transmission",Range(0,4)) = 0.42
         _ScatterTint("Crest Scatter Tint",Color) = (0.18,0.94,0.82,1)
-        _CausticStrength("Underwater Caustics", Range(0,3)) = 1.3
+        _CausticScale("Underwater Caustics", Range(0,3)) = 0.38
         _VisibilityScale("Water Visibility Scale", Range(0.25,4)) = 1
         _ShoreTransitionStrength("Shore Transition Strength", Range(0, 1)) = 0.75
         _SurfStrength("Surf Breaking", Range(0, 1)) = 1
@@ -171,9 +171,9 @@ Shader "Custom/FirstShader"
                 float _OpenSea;
                 float _ShoalingStrength;
                 float _PropagationStrength;
-                float _CrestTransmission;
+                float _CrestLightScale;
                 float4 _ScatterTint;
-                float _CausticStrength;
+                float _CausticScale;
                 float _VisibilityScale;
                 float _ShoreTransitionStrength;
                 float _SurfStrength;
@@ -246,16 +246,14 @@ Shader "Custom/FirstShader"
                 macroParameters.randomSeed = _RandomSeed;
 
                 // 计算当前顶点的总高度和总坡度
-                float macroHeightVariance;
-                MacroWaveTransport transport;
-                CrestMotion motion;
-                WaveResult waves = EvaluateMacroWaves(
-                    positionOS.xz,
-                    _Time.y,
-                    macroParameters,
-                    macroHeightVariance,
-                    transport, motion
-                );
+                float macroHeightVariance = 0;
+                MacroWaveTransport transport = (MacroWaveTransport)0;
+                CrestMotion motion = (CrestMotion)0;
+                WaveResult waves = (WaveResult)0;
+                // The horizon is flat after the radial fade. Avoid the spectrum loop there.
+                [branch] if (_OpenSea <= 0.5 || dot(localGrid,localGrid) < 6400)
+                    waves = EvaluateMacroWaves(positionOS.xz, _Time.y, macroParameters,
+                        macroHeightVariance, transport, motion);
 
                 float2 scaleXZ = float2(length(TransformObjectToWorldDir(float3(1,0,0), false)),
                     length(TransformObjectToWorldDir(float3(0,0,1), false)));
@@ -404,7 +402,7 @@ Shader "Custom/FirstShader"
 
                 // 从材质参数组装颜色输入
                 WaterColorParameters macroParameters;
-                macroParameters.causticStrength = _CausticStrength;
+                macroParameters.causticStrength = _CausticScale;
                 macroParameters.time = _Time.y;
                 macroParameters.baseColor = _BaseColor;
 
@@ -446,7 +444,7 @@ Shader "Custom/FirstShader"
                 );
 
                 half3 crestLight = WaterCrestLight(macroWaves.height,IN.macroHeightData.y,
-                    IN.wash,normalWS,viewDirWS,lightDirWS,lightColor,_ScatterTint.rgb,_CrestTransmission);
+                    IN.wash,normalWS,viewDirWS,lightDirWS,lightColor,_ScatterTint.rgb,_CrestLightScale);
                 if (_DebugView > 17.5) return half4(crestLight,1);
                 if (_DebugView > 16.5) return half4(result.caustic.xxx,1);
                 result.finalColor.rgb += crestLight * (1-result.fresnel) * result.finalColor.a;

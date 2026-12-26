@@ -52,7 +52,7 @@ void Advance(uint2 id : SV_DispatchThreadID)
 
     // Relax an offshore strip to the same wave field as the visible mesh.
     float incoming = 0;
-    if (d > 0.48)
+    [branch] if (d > 0.48)
     {
         float2 p = (float2(i)+0.5)*0.25 - float2(32,6);
         CrestMotion motion;

@@ -322,3 +322,12 @@ WaterInteraction on the surface accepts collider sources or Emit(worldPoint,stre
 ### 13 adaptive ocean
 
 Open BeachSwash and run Tools/Water/Create Ocean Showcase Copy. In Play mode use the unit-scale horizontal ocean with 513/257/129 grids. Camera-relative sampling, fixed world wave coordinates, finite local shore. Assign moving colliders to WaterInteraction.sources.
+
+### 14 performance and visual audit
+
+Unity 6.5 / URP, RTX 4060 Laptop. Skip full spectrum beyond the flat horizon, branch offshore swash forcing, attenuate subpixel sand detail. Final material defaults _CrestLightScale 0.42 and _CausticScale 0.38.
+
+- Isolated BeachPropagation → BeachSwash → OceanShowcase, 960×540, camera (-6,4,10), Euler (27,142,0). Temporary fixed simulation clock at 30 Hz starting at 100 s. Warm 60 frames then capture 120. Camera.Render + synchronous ReadPixels excluding PNG. Median / p95 7.76 / 9.25 ms vs 11.1 7.42 / 8.49 ms. Includes new features and changed depth path, no isolated GPU speedup claim.
+- Probe 256×96 swash every 30 frames. Finite, height in [0,4], foam in [0,1], forward and return flows detected. Debug 17/18 isolate lighting.
+- Editor batch invoked runtime callbacks directly. Sphere contact, movement by 1 m and lift by 5 m produced 1, 2, 2 active pulses. At 0.5 s the pulse changed 4207 normal-view pixels. At (900,h,-900), h=5/32/80, measured 263169/66049/16641 vertices. No long-duration Player, mobile, multi-camera or floating-origin validation.
+- Generated scenes stay local. Use Tools/Water/Create Ocean Showcase Copy on a saved BeachSwash scene. Assign sources to WaterInteraction for Play mode. LOD and contact components run in Play mode only.

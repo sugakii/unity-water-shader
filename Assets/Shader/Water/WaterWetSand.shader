@@ -75,14 +75,16 @@ Shader "Custom/Water/WetSand"
                     - SAMPLE_TEXTURE2D_LOD(_Sediment,sampler_Sediment,swashUV-float2(texel.x,0),0).r;
                 float sedZ=SAMPLE_TEXTURE2D_LOD(_Sediment,sampler_Sediment,swashUV+float2(0,texel.y),0).r
                     - SAMPLE_TEXTURE2D_LOD(_Sediment,sampler_Sediment,swashUV-float2(0,texel.y),0).r;
-                float grain=frac(sin(dot(i.positionWS.xz,float2(12.9898,78.233)))*43758.5453);
+                float footprint=length(fwidth(i.positionWS.xz));
+                float grain=lerp(0.5,frac(sin(dot(floor(i.positionWS.xz*80),float2(12.9898,78.233)))*43758.5453),
+                    1-smoothstep(0.003,0.016,footprint));
                 float2 p=i.positionWS.xz;
                 float phaseA=dot(p,float2(1.65,0.72))*6.28318;
                 float phaseB=dot(p,float2(-0.58,1.92))*6.28318+1.7;
                 float2 rippleGrad=float2(
                     0.55*cos(phaseA)*1.65 + 0.35*cos(phaseB)*-0.58,
                     0.55*cos(phaseA)*0.72 + 0.35*cos(phaseB)*1.92);
-                float rippleWeight=_SandRippleStrength*(0.25+0.75*wet)
+                float rippleWeight=(1-smoothstep(0.08,0.3,footprint))*_SandRippleStrength*(0.25+0.75*wet)
                     * (0.35+0.65*sedimentMask);
                 float2 normalDelta=float2(sedX,sedZ)*_SedimentNormalStrength*4.0*valid*_SedimentStrength
                     + rippleGrad*0.018*rippleWeight;
