@@ -26,6 +26,7 @@ Shader "Custom/FirstShader"
         [Toggle] _OpenSea("Open Sea Grid", Float) = 0
         _ShoalingStrength("Shoaling Strength", Range(0, 1)) = 0
         _PropagationStrength("Shallow Propagation", Range(0, 1)) = 0
+        _CausticStrength("Underwater Caustics", Range(0,3)) = 1.3
         _VisibilityScale("Water Visibility Scale", Range(0.25,4)) = 1
         _ShoreTransitionStrength("Shore Transition Strength", Range(0, 1)) = 0.75
         _SurfStrength("Surf Breaking", Range(0, 1)) = 1
@@ -166,6 +167,7 @@ Shader "Custom/FirstShader"
                 float _OpenSea;
                 float _ShoalingStrength;
                 float _PropagationStrength;
+                float _CausticStrength;
                 float _VisibilityScale;
                 float _ShoreTransitionStrength;
                 float _SurfStrength;
@@ -391,6 +393,8 @@ Shader "Custom/FirstShader"
 
                 // 从材质参数组装颜色输入
                 WaterColorParameters macroParameters;
+                macroParameters.causticStrength = _CausticStrength;
+                macroParameters.time = _Time.y;
                 macroParameters.baseColor = _BaseColor;
 
                 macroParameters.lightDirWS = lightDirWS;

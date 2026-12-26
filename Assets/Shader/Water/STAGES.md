@@ -306,3 +306,7 @@ Unity GPU 验证使用 10×10 水面、101×101 采样点、风向 (1,1)、波�
 ### 11.4 Shallow optics
 
 Limit refraction and optical path by swash thickness. Visibility scale divides RGB extinction. 11.1–11.4 are shoreline extensions. The original roadmap is resumed below.
+
+### 10 underwater caustics
+
+Screen-space receiver, world-space animated folds, light projection, depth and footprint fade. Requires opaque and depth textures. Procedural approximation, no ray tracing.

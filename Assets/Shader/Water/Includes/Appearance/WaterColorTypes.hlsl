@@ -28,6 +28,8 @@ struct WaterColorParameters
     float refractionDepthMargin;
     float absorptionEnabled;
     float shallowDepth;
+    float causticStrength;
+    float time;
     float shoreBlend;
     float3 extinction;
     half3 deepWaterColor;

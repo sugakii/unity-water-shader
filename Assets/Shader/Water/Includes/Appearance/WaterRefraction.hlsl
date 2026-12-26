@@ -10,6 +10,7 @@ struct WaterRefractionResult
     float2 uv;
     float opticalDepth;
     float acceptedOffset;
+    float3 receiverWS;
 };
 
 float WaterSceneEyeDepth(float rawDepth)
@@ -65,8 +66,10 @@ WaterRefractionResult EvaluateWaterRefraction(
         chosenDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, chosenDepth);
     #endif
     float3 backgroundWS = ComputeWorldSpacePosition(result.uv, chosenDepth, UNITY_MATRIX_I_VP);
-    result.opticalDepth = WaterHasSceneDepth(accepted ? candidateRawDepth : baseRawDepth)
-        && baseGap > margin ? min(length(backgroundWS - positionWS), 100.0) : 0.0;
+    bool valid = WaterHasSceneDepth(accepted ? candidateRawDepth : baseRawDepth);
+    result.receiverWS = valid ? backgroundWS : positionWS;
+    result.opticalDepth = !valid ? 100.0 :
+        (baseGap > margin ? min(length(backgroundWS - positionWS), 100.0) : 0.0);
     return result;
 }
 

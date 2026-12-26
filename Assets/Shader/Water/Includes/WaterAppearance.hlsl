@@ -7,6 +7,7 @@
 #include "Appearance/WaterSpecular.hlsl"
 #include "Appearance/WaterRefraction.hlsl"
 #include "Appearance/WaterAbsorption.hlsl"
+#include "Appearance/WaterCaustics.hlsl"
 
 // 水体所呈现出来的效果由水体基础颜色、环境颜色和镜面反射高光三者共同作用产生
 WaterColorResult EvaluateWaterAppearance(
@@ -86,6 +87,10 @@ WaterColorResult EvaluateWaterAppearance(
         float path = parameters.shallowDepth * rsqrt(1 - (1 - NdotV*NdotV) / (1.333*1.333));
         refraction.opticalDepth = lerp(refraction.opticalDepth,
             min(path,refraction.opticalDepth), parameters.shoreBlend);
+        float depth = clamp(positionWS.y-refraction.receiverWS.y,0,refraction.opticalDepth);
+        if (parameters.causticStrength > 0)
+            refraction.color *= 1 + parameters.lightColor * parameters.causticStrength *
+                WaterCaustics(refraction.receiverWS,depth,lightDirWS,parameters.time);
         half3 transmission = lerp(refraction.color, waterColor, alpha);
         if (parameters.absorptionEnabled > 0.5)
         {
