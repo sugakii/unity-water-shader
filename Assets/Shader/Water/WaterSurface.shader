@@ -131,6 +131,7 @@ Shader "Custom/FirstShader"
 
             // 功能总入口
             #include "Includes/WaterWaves.hlsl"
+            #include "Includes/Shape/WaterContacts.hlsl"
             #include "Includes/Shape/WaterShoaling.hlsl"
             #include "Includes/Shape/WaterSwash.hlsl"
             #include "Includes/WaterAppearance.hlsl"
@@ -349,6 +350,7 @@ Shader "Custom/FirstShader"
                     microWaves.dhdz
                 );
 
+                microSlope += ContactSlope(IN.positionOS,_Time.y);
                 float2 finalSlope = macroSlope + microSlope;
 
                 // 根据调试参数选择法线来源

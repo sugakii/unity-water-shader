@@ -314,3 +314,7 @@ Screen-space receiver, world-space animated folds, light projection, depth and f
 ### 11 crest scattering
 
 Debug 17 caustics, 18 crest light. Approximate single scattering with a variance-normalized crest, estimated thickness, RGB attenuation and forward lobe. Composed under foam and reflection.
+
+### 12 dynamic contact wakes
+
+WaterInteraction on the surface accepts collider sources or Emit(worldPoint,strength). Horizontal mean level, 12 events, two seconds, analytic slope only. No buoyancy or collision solver.
