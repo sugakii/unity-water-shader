@@ -427,6 +427,8 @@ Shader "Custom/FirstShader"
                 float3 foam = WaterFoamCoverage(IN.positionOS, IN.macroDisplacement, microSlope,
                     float2(_CrestFoamStrength, _ShoreFoamStrength), _FoamDetailSize, _Time.y, _OpenSea,
                     abs(dot(viewDirWS, TransformObjectToWorldNormal(float3(0, 1, 0)))));
+                float tile = max(0.1,_FoamDetailSize);
+                float lod = max(0,log2(max(length(fwidth(IN.positionOS))*512/tile,1)));
                 float opacity = 1;
                 float coastMask = CoastDepthMask(IN.positionOS, IN.wash);
                 if (IN.wash > 0)
@@ -434,11 +436,8 @@ Shader "Custom/FirstShader"
                     float4 flow = _Swash.SampleLevel(sampler_Swash,WashUV(IN.positionOS),0);
                     opacity = lerp(1,smoothstep(0.003,0.045,flow.x),IN.wash);
                     clip(opacity-0.002);
-                    float detail = _FoamValid > 0.5 ? SAMPLE_TEXTURE2D_LOD(_FoamDetail,sampler_FoamDetail,
-                        IN.positionOS*0.84 + microSlope*0.09,0).r : 0.5;
-                    float lace = smoothstep(0.36,0.75,detail+0.26*flow.w);
-                    float rim = (1-smoothstep(0.045,0.16,flow.x))*smoothstep(0.08,0.45,flow.z);
-                    foam.z = lerp(foam.z,saturate((flow.w+0.40*rim)*(0.36+lace)*_ShoreFoamStrength),IN.wash);
+                    float coverage = SwashCoverage(IN.positionOS,flow,_Time.y,tile,_ShoreFoamStrength,lod);
+                    foam.yz = lerp(foam.yz,float2(flow.w,coverage),IN.wash);
                     float activeWater = smoothstep(0.002,0.045,flow.x);
                     float edgeCoverage = lerp(0.58,1.0,activeWater);
                     opacity *= lerp(1.0,edgeCoverage,coastMask*_ShoreTransitionStrength);

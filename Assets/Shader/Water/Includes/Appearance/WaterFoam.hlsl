@@ -45,6 +45,25 @@ float3 WaterFoamCoverage(float2 positionOS, float2 displacement, float2 slope,
     return float3(field, coverage);
 }
 
+// Crossfade two short advections. Each tile resets at zero weight.
+float SwashCoverage(float2 p, float4 flow, float time, float tile, float strength, float lod)
+{
+    float2 phase = frac(time * 1.25 + float2(0,0.5));
+    float2 drift = flow.yz * 0.8;
+    float2 bubbles = 0.5;
+    if (_FoamValid > 0.5)
+    {
+        float2 a = (p - drift*(phase.x-0.5)) / tile;
+        float2 b = (p - drift*(phase.y-0.5)) / tile + float2(0.31,0.69);
+        bubbles = lerp(SAMPLE_TEXTURE2D_LOD(_FoamDetail,sampler_FoamDetail,a,lod).rg,
+            SAMPLE_TEXTURE2D_LOD(_FoamDetail,sampler_FoamDetail,b,lod).rg,abs(2*phase.x-1));
+    }
+    float rim = (1-smoothstep(0.035,0.13,flow.x))*smoothstep(0.08,0.48,flow.z);
+    float density = saturate(flow.w + 0.28*rim);
+    float lace = smoothstep(0.44,0.78,dot(bubbles,float2(0.68,0.32))+0.19*density);
+    return saturate(density*(0.12+0.88*lace)*strength);
+}
+
 half4 CompositeWaterFoam(half4 water, float coverage, half3 tint, half3 lightColor,
     half3 ambient, float3 normalWS, float3 lightDirWS)
 {

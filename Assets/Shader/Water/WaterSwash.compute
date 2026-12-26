@@ -49,10 +49,9 @@ void Advance(uint2 id : SV_DispatchThreadID)
     float h = max(0,conserved.x);
     float2 velocity = conserved.yz / max(h,0.008);
     velocity /= 1 + _Step * (0.18 + 0.045*length(velocity)/max(h,0.015));
-    float foam = _State.SampleLevel(sampler_State,
-        (float2(i)+0.5-velocity*(4*_Step))/float2(256,96),0).w * exp(-1.45*_Step);
 
     // Relax an offshore strip to the same wave field as the visible mesh.
+    float incoming = 0;
     if (d > 0.48)
     {
         float2 p = (float2(i)+0.5)*0.25 - float2(32,6);
@@ -63,12 +62,17 @@ void Advance(uint2 id : SV_DispatchThreadID)
         float eta = clamp(w.height-dot(orbit.displacement,float2(w.dhdx,w.dhdz)),-0.48,0.75);
         h = lerp(h,max(0,d+eta),blend);
         velocity = lerp(velocity,float2(motion.velocity.x,eta*sqrt(GRAVITY/d)),blend);
-        foam = max(foam, motion.surf * smoothstep(0.26,0.38,w.height));
+        incoming = blend * motion.surf * smoothstep(0.26,0.38,w.height);
     }
     velocity *= min(1,2.8/max(length(velocity),0.001));
     if (h < 0.003) velocity = 0;
+    // Backtrace using the final imposed velocity, including the offshore strip.
+    float2 sourceUV = (float2(i)+0.5-velocity*(4*_Step))/float2(256,96);
+    float foam = _State.SampleLevel(sampler_State,sourceUV,0).w;
+    foam *= exp(-_Step * lerp(1.65,0.83,smoothstep(0.02,0.48,-velocity.y)));
+    foam = max(foam,incoming);
     float bore = smoothstep(0.12,0.70,velocity.y) * (1-smoothstep(0.055,0.23,h));
-    foam += (1-foam)*(1-exp(-10*_Step*bore));
+    foam += (1-foam)*(1-exp(-5*_Step*bore));
     float previousSediment = _SedimentState.Load(int3(i,0));
     float shallow = 1-smoothstep(0.03,0.42,h);
     float moving = smoothstep(0.16,0.85,length(velocity));
