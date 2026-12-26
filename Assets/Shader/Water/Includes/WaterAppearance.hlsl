@@ -74,6 +74,7 @@ WaterColorResult EvaluateWaterAppearance(
     // 预乘透明输出保留旧路径。折射路径已包含背景，输出 alpha=1。
     half alpha = saturate(parameters.baseColor.a);
     result.finalColor = half4(finalColor * alpha, alpha);
+    result.caustic = 0;
     result.opticalDepth = 0.0;
     result.refractionAccepted = 0.0;
     result.transmittance = 1.0;
@@ -89,8 +90,9 @@ WaterColorResult EvaluateWaterAppearance(
             min(path,refraction.opticalDepth), parameters.shoreBlend);
         float depth = clamp(positionWS.y-refraction.receiverWS.y,0,refraction.opticalDepth);
         if (parameters.causticStrength > 0)
-            refraction.color *= 1 + parameters.lightColor * parameters.causticStrength *
+            result.caustic = parameters.causticStrength *
                 WaterCaustics(refraction.receiverWS,depth,lightDirWS,parameters.time);
+        refraction.color *= 1 + parameters.lightColor * result.caustic;
         half3 transmission = lerp(refraction.color, waterColor, alpha);
         if (parameters.absorptionEnabled > 0.5)
         {

@@ -45,6 +45,7 @@ struct WaterColorResult
     half3 environmentColor;
     half3 specularContribution;
     float fresnel;
+    float caustic;
     float opticalDepth;
     float refractionAccepted;
     float3 transmittance;

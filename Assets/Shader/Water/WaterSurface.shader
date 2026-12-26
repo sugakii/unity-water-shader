@@ -26,6 +26,8 @@ Shader "Custom/FirstShader"
         [Toggle] _OpenSea("Open Sea Grid", Float) = 0
         _ShoalingStrength("Shoaling Strength", Range(0, 1)) = 0
         _PropagationStrength("Shallow Propagation", Range(0, 1)) = 0
+        _CrestTransmission("Crest Transmission",Range(0,4)) = 1.4
+        _ScatterTint("Crest Scatter Tint",Color) = (0.18,0.94,0.82,1)
         _CausticStrength("Underwater Caustics", Range(0,3)) = 1.3
         _VisibilityScale("Water Visibility Scale", Range(0.25,4)) = 1
         _ShoreTransitionStrength("Shore Transition Strength", Range(0, 1)) = 0.75
@@ -73,7 +75,7 @@ Shader "Custom/FirstShader"
 
         // 调试可视化
         [Header(Debug)]
-        [IntRange] _DebugView("Debug View", Range(0, 16)) = 0
+        [IntRange] _DebugView("Debug View", Range(0, 18)) = 0
         _SlopeDebugScale("Slope Debug Scale", Float) = 2
 
         // 反射与镜面高光
@@ -132,6 +134,7 @@ Shader "Custom/FirstShader"
             #include "Includes/Shape/WaterShoaling.hlsl"
             #include "Includes/Shape/WaterSwash.hlsl"
             #include "Includes/WaterAppearance.hlsl"
+            #include "Includes/Appearance/WaterScattering.hlsl"
             #include "Includes/Appearance/WaterFoam.hlsl"
 
             struct Attributes
@@ -167,6 +170,8 @@ Shader "Custom/FirstShader"
                 float _OpenSea;
                 float _ShoalingStrength;
                 float _PropagationStrength;
+                float _CrestTransmission;
+                float4 _ScatterTint;
                 float _CausticStrength;
                 float _VisibilityScale;
                 float _ShoreTransitionStrength;
@@ -290,8 +295,8 @@ Shader "Custom/FirstShader"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                if (_DebugView > 15.5) return half4(IN.macroHeightData.www, 1);
-                if (_DebugView > 14.5) return half4(IN.macroHeightData.zzz, 1);
+                if (_DebugView > 15.5 && _DebugView < 16.5) return half4(IN.macroHeightData.www, 1);
+                if (_DebugView > 14.5 && _DebugView < 15.5) return half4(IN.macroHeightData.zzz, 1);
                 // 在片元阶段组装微观参数
                 MicroParameters microParameters;
                 microParameters.windDirection = _WindDirection.xy;
@@ -433,6 +438,12 @@ Shader "Custom/FirstShader"
                     screenUV,
                     macroParameters
                 );
+
+                half3 crestLight = WaterCrestLight(macroWaves.height,IN.macroHeightData.y,
+                    IN.wash,normalWS,viewDirWS,lightDirWS,lightColor,_ScatterTint.rgb,_CrestTransmission);
+                if (_DebugView > 17.5) return half4(crestLight,1);
+                if (_DebugView > 16.5) return half4(result.caustic.xxx,1);
+                result.finalColor.rgb += crestLight * (1-result.fresnel) * result.finalColor.a;
 
                 float3 foam = WaterFoamCoverage(IN.positionOS, IN.macroDisplacement, microSlope,
                     float2(_CrestFoamStrength, _ShoreFoamStrength), _FoamDetailSize, _Time.y, _OpenSea,

@@ -310,3 +310,7 @@ Limit refraction and optical path by swash thickness. Visibility scale divides R
 ### 10 underwater caustics
 
 Screen-space receiver, world-space animated folds, light projection, depth and footprint fade. Requires opaque and depth textures. Procedural approximation, no ray tracing.
+
+### 11 crest scattering
+
+Debug 17 caustics, 18 crest light. Approximate single scattering with a variance-normalized crest, estimated thickness, RGB attenuation and forward lobe. Composed under foam and reflection.
