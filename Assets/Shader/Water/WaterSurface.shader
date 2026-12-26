@@ -127,6 +127,7 @@ Shader "Custom/FirstShader"
             // 功能总入口
             #include "Includes/WaterWaves.hlsl"
             #include "Includes/Shape/WaterShoaling.hlsl"
+            #include "Includes/Shape/WaterSwash.hlsl"
             #include "Includes/WaterAppearance.hlsl"
             #include "Includes/Appearance/WaterFoam.hlsl"
 
@@ -144,6 +145,7 @@ Shader "Custom/FirstShader"
                 float4 macroHeightData : TEXCOORD3; // 高度、方差、浅水权重、破碎权重
                 float2 macroDisplacement : TEXCOORD4;
                 float4 macroJacobian : TEXCOORD5;
+                float wash : TEXCOORD6;
             };
 
             CBUFFER_START(UnityPerMaterial)
@@ -263,6 +265,7 @@ Shader "Custom/FirstShader"
                 float2 shelf = ShapeShelfWave(positionOS.xz, orbit, macroHeightVariance,
                     _OpenSea * _ShoalingStrength, _ShelfSpan, _SurfStrength * _PropagationStrength, waves, motion);
                 positionOS.xz += orbit.displacement;
+                OUT.wash = ApplySwash(positionOS.xz, orbit.jacobian, waves);
                 positionOS.y += waves.height;
 
                 OUT.positionOS = positionOS.xz;
@@ -422,6 +425,18 @@ Shader "Custom/FirstShader"
                 float3 foam = WaterFoamCoverage(IN.positionOS, IN.macroDisplacement, microSlope,
                     float2(_CrestFoamStrength, _ShoreFoamStrength), _FoamDetailSize, _Time.y, _OpenSea,
                     abs(dot(viewDirWS, TransformObjectToWorldNormal(float3(0, 1, 0)))));
+                float opacity = 1;
+                if (IN.wash > 0)
+                {
+                    float4 flow = _Swash.SampleLevel(sampler_Swash,WashUV(IN.positionOS),0);
+                    opacity = lerp(1,smoothstep(0.003,0.045,flow.x),IN.wash);
+                    clip(opacity-0.002);
+                    float detail = _FoamValid > 0.5 ? SAMPLE_TEXTURE2D_LOD(_FoamDetail,sampler_FoamDetail,
+                        IN.positionOS*0.84 + microSlope*0.09,0).r : 0.5;
+                    float lace = smoothstep(0.36,0.75,detail+0.26*flow.w);
+                    float rim = (1-smoothstep(0.045,0.16,flow.x))*smoothstep(0.08,0.45,flow.z);
+                    foam.z = lerp(foam.z,saturate((flow.w+0.40*rim)*(0.36+lace)*_ShoreFoamStrength),IN.wash);
+                }
                 if (_DebugView > 13.5) return half4(foam.zzz, 1);
                 if (_DebugView > 12.5) return half4(foam.yyy, 1);
                 if (_DebugView > 11.5) return half4(foam.xxx, 1);
@@ -475,7 +490,7 @@ Shader "Custom/FirstShader"
                     return half4(normalWS * 0.5 + 0.5, 1);
                 }
 
-                return CompositeWaterFoam(result.finalColor, foam.z, _FoamTint.rgb,
+                return opacity * CompositeWaterFoam(result.finalColor, foam.z, _FoamTint.rgb,
                     lightColor, _AmbientColor.rgb, normalWS, lightDirWS);
              }
  

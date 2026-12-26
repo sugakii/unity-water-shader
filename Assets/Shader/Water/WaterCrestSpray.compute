@@ -4,6 +4,7 @@
 #include "Includes/Shape/WaterSimulation.hlsl"
 #include "Includes/Shape/WaterBreaking.hlsl"
 #include "Includes/Shape/WaterSprayTypes.hlsl"
+#include "Includes/Shape/WaterSwash.hlsl"
 
 // One persistent detector per patch. Each owns a fixed slice of the drop pool.
 struct Emitter
@@ -77,6 +78,11 @@ void DetectCrests(uint id : SV_DispatchThreadID)
     CrestMotion motion;
     WaterOrbit orbit;
     WaveResult wave = GridSurface(e.center, motion, orbit);
+    if (ApplySwash(e.center+orbit.displacement,float4(1,0,0,1),wave) > 0.5)
+    {
+        _Emitters[id] = (Emitter)0;
+        return;
+    }
     float excess = HeightWS(wave.height) - _MinHeight;
     if (excess < -0.025 || motion.convexity <= 0.0) e.armed = 1;
     // Wait until the rising crest approaches its apex. Allow a small overshoot at low frame rates.
@@ -145,6 +151,7 @@ Drop LaunchDrop(Emitter e, uint id)
     WaterOrbit orbit;
     WaveResult wave = GridSurface(xz, motion, orbit);
     xz += orbit.displacement;
+    if (ApplySwash(xz,float4(1,0,0,1),wave) > 0.5) return d;
     float height = HeightWS(wave.height);
     float excess = height - _MinHeight;
     float strength = CrestStrength(excess, motion);
@@ -191,6 +198,7 @@ float SurfaceHeightAt(float2 position, out float2 q)
     [loop] for (int i = 0; i < 3; ++i)
     {
         WaveResult wave = GridSurface(q, motion, orbit);
+        ApplySwash(q+orbit.displacement,float4(1,0,0,1),wave);
         float2 residual = position - (q + orbit.displacement);
         if (i == 2 || dot(residual, residual) < 1e-6)
             return wave.height + dot(float2(wave.dhdx, wave.dhdz), residual);

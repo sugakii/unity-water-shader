@@ -123,6 +123,10 @@ namespace WaterRendering
             WaterSimulationInputs.Bind(simulation, water, window, now);
             WaterSimulationInputs.BindShelf(simulation, detect, water);
             WaterSimulationInputs.BindShelf(simulation, simulate, water);
+            var wash = TryGetComponent<WaterSwash>(out var swash) ? swash.Field : null;
+            simulation.SetFloat("_SwashValid", wash ? 1 : 0);
+            simulation.SetTexture(detect, "_Swash", wash ? (Texture)wash : Texture2D.blackTexture);
+            simulation.SetTexture(simulate, "_Swash", wash ? (Texture)wash : Texture2D.blackTexture);
             simulation.SetFloat("_Step", reset ? 0 : dt);
             simulation.SetInt("_Reset", reset ? 1 : 0);
             simulation.SetFloat("_MinHeight", minimumHeight);

@@ -1,0 +1,66 @@
+#pragma kernel Advance
+#include "Includes/Shape/WaterSimulation.hlsl"
+
+// Fixed shore grid: 25 cm cells, X [-32,32], Z [-6,18].
+// State is water thickness, velocity XZ and entrained foam.
+Texture2D<float4> _State;
+SamplerState sampler_State;
+RWTexture2D<float4> _Result;
+
+float Depth(int2 i) { return _ShelfDepth.Load(int3(i + int2(0,104),0)).r; }
+
+// Outward local Lax-Friedrichs flux with hydrostatic reconstruction.
+// Subtract the centre-side pressure so a lake at rest stays at rest.
+float3 Flux(int2 i, float4 a, float depth, int2 n)
+{
+    int2 j = clamp(i+n, int2(0,0), int2(255,95));
+    float4 b = _State.Load(int3(j,0));
+    float other = Depth(j);
+    float sill = min(depth, other);
+    float h = max(0, a.x + (sill-depth));
+    float k = max(0, b.x + (sill-other));
+    float u = dot(a.yz,n), v = dot(b.yz,n);
+    float speed = max(abs(u)+sqrt(GRAVITY*h),abs(v)+sqrt(GRAVITY*k));
+    return 0.5 * (h*(u+speed)*float3(1,a.yz) + k*(v-speed)*float3(1,b.yz))
+        + float3(0,0.25*GRAVITY*(k*k-h*h)*float2(n));
+}
+
+[numthreads(8,8,1)]
+void Advance(uint2 id : SV_DispatchThreadID)
+{
+    int2 i = int2(id);
+    float d = Depth(i);
+    if (_Reset != 0 || d < -1.25)
+    {
+        _Result[i] = float4(max(d,0),0,0,0);
+        return;
+    }
+    float4 a = _State.Load(int3(i,0));
+    float3 conserved = a.x * float3(1,a.yz) - (4*_Step) * (
+        Flux(i,a,d,int2(1,0))+Flux(i,a,d,int2(-1,0))+
+        Flux(i,a,d,int2(0,1))+Flux(i,a,d,int2(0,-1)));
+    float h = max(0,conserved.x);
+    float2 velocity = conserved.yz / max(h,0.008);
+    velocity /= 1 + _Step * (0.18 + 0.045*length(velocity)/max(h,0.015));
+    float foam = _State.SampleLevel(sampler_State,
+        (float2(i)+0.5-velocity*(4*_Step))/float2(256,96),0).w * exp(-1.45*_Step);
+
+    // Relax an offshore strip to the same wave field as the visible mesh.
+    if (d > 0.48)
+    {
+        float2 p = (float2(i)+0.5)*0.25 - float2(32,6);
+        CrestMotion motion;
+        WaterOrbit orbit;
+        WaveResult w = GridSurface(p,motion,orbit);
+        float blend = smoothstep(0.48,0.85,d);
+        float eta = clamp(w.height-dot(orbit.displacement,float2(w.dhdx,w.dhdz)),-0.48,0.75);
+        h = lerp(h,max(0,d+eta),blend);
+        velocity = lerp(velocity,float2(motion.velocity.x,eta*sqrt(GRAVITY/d)),blend);
+        foam = max(foam, motion.surf * smoothstep(0.26,0.38,w.height));
+    }
+    velocity *= min(1,2.8/max(length(velocity),0.001));
+    if (h < 0.003) velocity = 0;
+    float bore = smoothstep(0.12,0.70,velocity.y) * (1-smoothstep(0.055,0.23,h));
+    foam += (1-foam)*(1-exp(-10*_Step*bore));
+    _Result[i] = float4(h,velocity,foam*smoothstep(0.001,0.012,h));
+}
