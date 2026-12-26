@@ -26,7 +26,8 @@ namespace WaterRendering
                 new Vector2(forward.x, forward.z) * (0.22f * window.size.x);
             float step = window.size.x / cells;
             // Stay inside the region of full geometric waves on the open sea mesh.
-            target = Vector2.ClampMagnitude(target, 44f - window.extents.x - step);
+            if (!water.TryGetComponent<WaterOceanLOD>(out var ocean) || !ocean.isActiveAndEnabled || !Application.isPlaying)
+                target = Vector2.ClampMagnitude(target, 44f - window.extents.x - step);
             window.center = new Vector3(Mathf.Round(target.x / step) * step, window.center.y,
                 Mathf.Round(target.y / step) * step);
             return window;

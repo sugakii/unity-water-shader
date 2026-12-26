@@ -318,3 +318,7 @@ Debug 17 caustics, 18 crest light. Approximate single scattering with a variance
 ### 12 dynamic contact wakes
 
 WaterInteraction on the surface accepts collider sources or Emit(worldPoint,strength). Horizontal mean level, 12 events, two seconds, analytic slope only. No buoyancy or collision solver.
+
+### 13 adaptive ocean
+
+Open BeachSwash and run Tools/Water/Create Ocean Showcase Copy. In Play mode use the unit-scale horizontal ocean with 513/257/129 grids. Camera-relative sampling, fixed world wave coordinates, finite local shore. Assign moving colliders to WaterInteraction.sources.

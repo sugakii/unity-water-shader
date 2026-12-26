@@ -223,11 +223,15 @@ Shader "Custom/FirstShader"
                 int _NormalSource;
             CBUFFER_END
 
+            float4 _OceanGrid;
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
 
                 float3 positionOS = IN.positionOS.xyz;
+                float2 localGrid = positionOS.xz;
+                positionOS.xz += _OceanGrid.xy + sign(localGrid)*_OceanGrid.z *
+                    saturate((abs(localGrid)-80)/432);
 
                 // 根据材质参数组装整个波浪系统的输入
                 MacroParameters macroParameters;
@@ -262,10 +266,10 @@ Shader "Custom/FirstShader"
                 // before the grid becomes too sparse to resolve the shortest one.
                 if (_OpenSea > 0.5)
                 {
-                    float distanceOS = length(positionOS.xz);
+                    float distanceOS = length(localGrid);
                     float f = saturate((distanceOS - 44.0) / 36.0);
                     float fade = 1.0 - f * f * (3.0 - 2.0 * f);
-                    float2 df = (-6.0 / 36.0) * f * (1.0 - f) * positionOS.xz / max(distanceOS, 1e-4);
+                    float2 df = (-6.0 / 36.0) * f * (1.0 - f) * localGrid / max(distanceOS, 1e-4);
                     float2 slope = fade * float2(waves.dhdx, waves.dhdz) + df * waves.height;
                     waves.height *= fade;
                     waves.dhdx = slope.x;
