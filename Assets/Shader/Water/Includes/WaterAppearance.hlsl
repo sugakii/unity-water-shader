@@ -79,8 +79,13 @@ WaterColorResult EvaluateWaterAppearance(
     if (parameters.refractionEnabled > 0.5)
     {
         WaterRefractionResult refraction = EvaluateWaterRefraction(
-            screenUV, positionWS, normalWS, parameters.refractionStrength,
+            screenUV, positionWS, normalWS, parameters.refractionStrength *
+                lerp(1, smoothstep(0.01,0.32,parameters.shallowDepth), parameters.shoreBlend),
             parameters.refractionFadeDepth, parameters.refractionDepthMargin);
+        // Limit the path in a thin sheet using Snell's law for a horizontal surface.
+        float path = parameters.shallowDepth * rsqrt(1 - (1 - NdotV*NdotV) / (1.333*1.333));
+        refraction.opticalDepth = lerp(refraction.opticalDepth,
+            min(path,refraction.opticalDepth), parameters.shoreBlend);
         half3 transmission = lerp(refraction.color, waterColor, alpha);
         if (parameters.absorptionEnabled > 0.5)
         {

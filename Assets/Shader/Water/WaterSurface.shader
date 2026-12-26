@@ -26,6 +26,7 @@ Shader "Custom/FirstShader"
         [Toggle] _OpenSea("Open Sea Grid", Float) = 0
         _ShoalingStrength("Shoaling Strength", Range(0, 1)) = 0
         _PropagationStrength("Shallow Propagation", Range(0, 1)) = 0
+        _VisibilityScale("Water Visibility Scale", Range(0.25,4)) = 1
         _ShoreTransitionStrength("Shore Transition Strength", Range(0, 1)) = 0.75
         _SurfStrength("Surf Breaking", Range(0, 1)) = 1
         [HideInInspector] _WavePath("Coastal phase path", 2D) = "black" {}
@@ -165,6 +166,7 @@ Shader "Custom/FirstShader"
                 float _OpenSea;
                 float _ShoalingStrength;
                 float _PropagationStrength;
+                float _VisibilityScale;
                 float _ShoreTransitionStrength;
                 float _SurfStrength;
                 float _ShelfSpan;
@@ -412,7 +414,11 @@ Shader "Custom/FirstShader"
                 macroParameters.refractionFadeDepth = _RefractionFadeDepth;
                 macroParameters.refractionDepthMargin = _RefractionDepthMargin;
                 macroParameters.absorptionEnabled = _AbsorptionEnabled;
-                macroParameters.extinction = _WaterExtinction.xyz;
+                float4 flow = 0;
+                if (IN.wash > 0) flow = _Swash.SampleLevel(sampler_Swash,WashUV(IN.positionOS),0);
+                macroParameters.shallowDepth = max(flow.x,0);
+                macroParameters.shoreBlend = saturate(IN.wash * _ShoreTransitionStrength);
+                macroParameters.extinction = _WaterExtinction.xyz / max(_VisibilityScale,0.25);
                 macroParameters.deepWaterColor = _DeepWaterColor.rgb;
 
                 // 统一计算水面颜色
@@ -433,7 +439,7 @@ Shader "Custom/FirstShader"
                 float coastMask = CoastDepthMask(IN.positionOS, IN.wash);
                 if (IN.wash > 0)
                 {
-                    float4 flow = _Swash.SampleLevel(sampler_Swash,WashUV(IN.positionOS),0);
+
                     opacity = lerp(1,smoothstep(0.003,0.045,flow.x),IN.wash);
                     clip(opacity-0.002);
                     float coverage = SwashCoverage(IN.positionOS,flow,_Time.y,tile,_ShoreFoamStrength,lod);

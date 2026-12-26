@@ -302,3 +302,7 @@ Unity GPU 验证使用 10×10 水面、101×101 采样点、风向 (1,1)、波�
 ### 11.3 岸线泡沫输运
 
 - 使用限速和入射修正后的流向回溯泡沫。退水时降低消散速度，岸上以两次错相采样平滑移动泡孔。调试模式 13 显示混合后的岸边泡沫场，14 显示覆盖率。
+
+### 11.4 Shallow optics
+
+Limit refraction and optical path by swash thickness. Visibility scale divides RGB extinction. 11.1–11.4 are shoreline extensions. The original roadmap is resumed below.
