@@ -10,12 +10,15 @@ float4 _Wind; // direction XY, speed, spectrum strength
 float2 _GridDelta;
 float _OpenSea;
 float _ShoalingStrength, _ShelfSpan;
+float _PropagationStrength;
 float _Seed, _WaveTime, _Step, _MinHeight;
 uint _Reset;
 
 WaveResult GridSurface(float2 q, out CrestMotion motion, out WaterOrbit orbit)
 {
     MacroParameters p;
+    p.shelfSpan = _ShelfSpan;
+    p.propagation = _PropagationStrength;
     p.openSea = _OpenSea;
     p.windDirection = _Wind.xy;
     p.windSpeed = _Wind.z;

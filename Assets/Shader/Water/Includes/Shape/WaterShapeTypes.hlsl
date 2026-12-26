@@ -4,6 +4,8 @@
 // 整个宏观水面波浪系统的输入配置
 struct MacroParameters
 {
+    float shelfSpan;
+    float propagation;
     float openSea;
     float2 windDirection;
     float windSpeed;
@@ -35,7 +37,7 @@ struct MacroWaveTransport
 {
     float2 displacement;
     float2 velocity;
-    float3 gradient; // 对称位移梯度：xx、xz、zz
+    float4 gradient; // xx, xz, zx, zz; the coastal phase gradient is asymmetric
 };
 
 // Unscaled orbital velocity and local crest shape, in surface coordinates.

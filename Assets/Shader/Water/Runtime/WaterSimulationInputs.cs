@@ -48,6 +48,9 @@ namespace WaterRendering
 
         public static void BindShelf(ComputeShader shader, int kernel, Material water)
         {
+            Texture path = water.HasProperty("_WavePath") ? water.GetTexture("_WavePath") : null;
+            shader.SetTexture(kernel, "_WavePath", path ? path : Texture2D.blackTexture);
+            shader.SetFloat("_PropagationStrength", path ? water.GetFloat("_PropagationStrength") : 0f);
             Texture map = water.HasProperty("_ShelfDepth") ? water.GetTexture("_ShelfDepth") : null;
             shader.SetTexture(kernel, "_ShelfDepth", map ? map : Texture2D.blackTexture);
             shader.SetFloat("_ShoalingStrength", map ? water.GetFloat("_ShoalingStrength") : 0f);

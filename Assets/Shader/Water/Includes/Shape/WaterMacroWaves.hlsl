@@ -8,6 +8,7 @@
 #include "WaterRandom.hlsl"
 
 #include "WaterCrestShape.hlsl"
+#include "WaterPropagation.hlsl"
 
 WaveResult EvaluateMacroWaves(
     float2 positionOS,
@@ -25,6 +26,7 @@ WaveResult EvaluateMacroWaves(
     float2 riseGradient = 0.0;
     float3 compressionDerivative = 0.0; // grid XZ and time
     WaveResult total = (WaveResult)0;
+    WavePath path = ReadWavePath(positionOS, parameters.shelfSpan, parameters.propagation * parameters.openSea);
 
     SpectrumGridParameters grid;
     grid.deltaKx = max(parameters.deltaKx, 1e-6);
@@ -80,14 +82,19 @@ WaveResult EvaluateMacroWaves(
                 parameters.randomSeed
             );
 
-            float phase = CalculateWavePhase(positionOS, wave, time);
+            float3 correction = PathCorrection(path, k, wave.direction.y);
+            float2 localK = waveVector + correction.yz;
+            float phase = CalculateWavePhase(positionOS, wave, time) + correction.x;
             WaveResult waveResult = CalculateWaveFromPhase(wave, phase);
+            float2 slope = localK * (wave.amplitude * cos(phase));
+            waveResult.dhdx = slope.x;
+            waveResult.dhdz = slope.y;
             // Keep the incident flow for the crest and shore models before limiting the mesh.
             float omega = sqrt(GRAVITY * k);
             float2 velocity = omega * waveResult.height * wave.direction;
             crestMotion.velocity.xz += velocity;
             crestMotion.velocity.y -= omega * wave.amplitude * cos(phase);
-            riseGradient += velocity * k;
+            riseGradient += omega * waveResult.height * localK;
             compressionDerivative += k * float3(waveResult.dhdx, waveResult.dhdz,
                 -omega * wave.amplitude * cos(phase));
             crestMotion.convexity += k * k * waveResult.height;
@@ -95,7 +102,7 @@ WaveResult EvaluateMacroWaves(
 
             // h=A sin(phase) 对应水平轨道位移 D=A cos(phase)*direction。
             transport.displacement += orbitWeight * wave.amplitude * cos(phase) * wave.direction;
-            transport.gradient -= orbitWeight * waveResult.height * k * tensor;
+            transport.gradient -= orbitWeight * waveResult.height * wave.direction.xxyy * localK.xyxy;
             transport.velocity += orbitWeight * velocity;
 
             // 多个波浪叠加时，h = h1 + h2, 因此 ∂h / ∂x = (∂h1 / ∂x) + (∂h2 / ∂x)

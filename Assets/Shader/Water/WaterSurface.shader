@@ -25,6 +25,8 @@ Shader "Custom/FirstShader"
         [Header(Wave Simulation)]
         [Toggle] _OpenSea("Open Sea Grid", Float) = 0
         _ShoalingStrength("Shoaling Strength", Range(0, 1)) = 0
+        _PropagationStrength("Shallow Propagation", Range(0, 1)) = 0
+        [HideInInspector] _WavePath("Coastal phase path", 2D) = "black" {}
         [HideInInspector] _ShelfDepth("Shelf depth", 2D) = "black" {}
         [HideInInspector] _ShelfSpan("Shelf span", Float) = 0
         _WindDirection("Wind Direction", Vector) = (1, 0, 0, 0)
@@ -158,6 +160,7 @@ Shader "Custom/FirstShader"
                 float4 _WindDirection;
                 float _OpenSea;
                 float _ShoalingStrength;
+                float _PropagationStrength;
                 float _ShelfSpan;
                 float _WindSpeed;
                 float _SpectrumStrength;
@@ -212,6 +215,8 @@ Shader "Custom/FirstShader"
 
                 // 根据材质参数组装整个波浪系统的输入
                 MacroParameters macroParameters;
+                macroParameters.shelfSpan = _ShelfSpan;
+                macroParameters.propagation = _PropagationStrength;
                 macroParameters.openSea = _OpenSea;
                 macroParameters.windDirection = _WindDirection.xy;
                 macroParameters.windSpeed = _WindSpeed;

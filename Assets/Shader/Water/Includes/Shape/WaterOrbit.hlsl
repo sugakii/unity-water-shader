@@ -31,7 +31,7 @@ WaterOrbit CalculateWaterOrbit(float2 q, float4 area, MacroWaveTransport transpo
     WaterOrbit orbit;
     orbit.displacement = weight * d * scale;
     orbit.velocity = derivative * transport.velocity;
-    orbit.jacobian = derivative.xxyy * transport.gradient.xyyz;
+    orbit.jacobian = derivative.xxyy * transport.gradient;
     orbit.jacobian.xw += 1.0 + dw * d * scale;
     return orbit;
 }

@@ -56,6 +56,22 @@ namespace WaterRendering.Editor
             Undo.RecordObject(material, "Bind seabed depth");
             material.SetTexture("_ShelfDepth", map);
             material.SetFloat("_ShelfSpan", Span);
+            if (material.GetFloat("_PropagationStrength") > 0 || material.GetTexture("_WavePath"))
+            {
+                string pathAsset = path.Replace("_ShelfDepth.asset", "_WavePath.asset");
+                var baked = BeachPropagation.Bake(map, Span);
+                var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(pathAsset);
+                if (existing)
+                {
+                    EditorUtility.CopySerialized(baked, existing);
+                    Object.DestroyImmediate(baked);
+                    baked = existing;
+                    EditorUtility.SetDirty(existing);
+                    AssetDatabase.SaveAssetIfDirty(existing);
+                }
+                else AssetDatabase.CreateAsset(baked, pathAsset);
+                material.SetTexture("_WavePath", baked);
+            }
             material.SetFloat("_ShoalingStrength", 1f);
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssetIfDirty(material);
