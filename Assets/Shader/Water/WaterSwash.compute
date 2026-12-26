@@ -6,6 +6,8 @@
 Texture2D<float4> _State;
 SamplerState sampler_State;
 RWTexture2D<float4> _Result;
+Texture2D<float> _SedimentState;
+RWTexture2D<float> _SedimentResult;
 
 float Depth(int2 i) { return _ShelfDepth.Load(int3(i + int2(0,104),0)).r; }
 
@@ -33,6 +35,7 @@ void Advance(uint2 id : SV_DispatchThreadID)
     if (_Reset != 0 || d < -1.25)
     {
         _Result[i] = float4(max(d,0),0,0,0);
+        _SedimentResult[i] = 0;
         return;
     }
     float4 a = _State.Load(int3(i,0));
@@ -62,5 +65,10 @@ void Advance(uint2 id : SV_DispatchThreadID)
     if (h < 0.003) velocity = 0;
     float bore = smoothstep(0.12,0.70,velocity.y) * (1-smoothstep(0.055,0.23,h));
     foam += (1-foam)*(1-exp(-10*_Step*bore));
+    float previousSediment = _SedimentState.Load(int3(i,0));
+    float shallow = 1-smoothstep(0.03,0.42,h);
+    float moving = smoothstep(0.16,0.85,length(velocity));
+    float deposition = _Step * moving * shallow * smoothstep(-0.05,0.30,d) * 0.075;
+    _SedimentResult[i] = saturate(previousSediment * exp(-0.018*_Step) + deposition);
     _Result[i] = float4(h,velocity,foam*smoothstep(0.001,0.012,h));
 }

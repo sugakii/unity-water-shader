@@ -8,8 +8,10 @@ namespace WaterRendering
     {
         public ComputeShader solver;
         public RenderTexture Field => state;
+        public RenderTexture SedimentField => sediment;
         const float Step = 1f / 72f;
         RenderTexture state, next;
+        RenderTexture sediment, sedimentNext;
         MeshRenderer surface;
         MeshRenderer seabed;
         MaterialPropertyBlock block;
@@ -37,6 +39,18 @@ namespace WaterRendering
             return rt;
         }
 
+        static RenderTexture AllocateSediment()
+        {
+            var rt = new RenderTexture(256,96,0,RenderTextureFormat.RFloat)
+            {
+                name = "Shore sediment", enableRandomWrite = true,
+                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            rt.Create();
+            return rt;
+        }
+
         void Tick(ScriptableRenderContext context, Camera camera)
         {
             if (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView) return;
@@ -49,12 +63,15 @@ namespace WaterRendering
                 return;
             }
             float now = Application.isPlaying ? Time.time : Time.realtimeSinceStartup;
-            if (!state || !state.IsCreated() || !next.IsCreated())
+            if (!state || !state.IsCreated() || !next.IsCreated() ||
+                !sediment || !sediment.IsCreated() || !sedimentNext.IsCreated())
             {
                 Release();
                 kernel = solver.FindKernel("Advance");
                 state = Allocate();
                 next = Allocate();
+                sediment = AllocateSediment();
+                sedimentNext = AllocateSediment();
             }
             // One physical history shared by all cameras. Never enlarge the CFL step.
             bool reset = clock < 0 || now < clock || now-clock > 0.6f;
@@ -72,12 +89,17 @@ namespace WaterRendering
                 solver.SetFloat("_WaveTime",clock);
                 solver.SetTexture(kernel,"_State",state);
                 solver.SetTexture(kernel,"_Result",next);
+                solver.SetTexture(kernel,"_SedimentState",sediment);
+                solver.SetTexture(kernel,"_SedimentResult",sedimentNext);
                 solver.Dispatch(kernel,32,12,1);
                 (state,next) = (next,state);
+                (sediment,sedimentNext) = (sedimentNext,sediment);
             }
             surface.GetPropertyBlock(block);
             block.SetTexture("_Swash",state);
             block.SetFloat("_SwashValid",1);
+            block.SetTexture("_Sediment",sediment);
+            block.SetFloat("_SedimentValid",1);
             surface.SetPropertyBlock(block);
             if (seabed)
             {
@@ -85,6 +107,7 @@ namespace WaterRendering
                 block.SetTexture("_Swash", state);
                 block.SetTexture("_ShelfDepth", m.GetTexture("_ShelfDepth"));
                 block.SetFloat("_WetSandStrength", 1);
+                block.SetFloat("_SedimentStrength", 0.8f);
                 seabed.SetPropertyBlock(block);
             }
         }
@@ -103,6 +126,8 @@ namespace WaterRendering
                 surface.GetPropertyBlock(block);
                 block.SetFloat("_SwashValid",0);
                 block.SetTexture("_Swash",Texture2D.blackTexture);
+                block.SetTexture("_Sediment",Texture2D.blackTexture);
+                block.SetFloat("_SedimentValid",0);
                 surface.SetPropertyBlock(block);
                 if (seabed)
                 {
@@ -113,7 +138,9 @@ namespace WaterRendering
             }
             Free(state);
             Free(next);
-            state = next = null;
+            Free(sediment);
+            Free(sedimentNext);
+            state = next = sediment = sedimentNext = null;
             clock = -1;
         }
 
