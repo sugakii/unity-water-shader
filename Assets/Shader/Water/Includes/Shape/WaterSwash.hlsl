@@ -40,4 +40,10 @@ float SwashWetness(float2 p)
     return smoothstep(-0.35, 0.08, depth) * smoothstep(0.42, 0.08, s.r)
         * saturate(s.a + 0.18 * smoothstep(0.02, 0.26, s.g));
 }
+
+float CoastDepthMask(float2 p)
+{
+    float d = _ShelfDepth.SampleLevel(sampler_ShelfDepth, p / 64.0 + 0.5, 0).r;
+    return smoothstep(0.52, -0.08, d);
+}
 #endif

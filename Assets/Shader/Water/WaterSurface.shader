@@ -26,6 +26,7 @@ Shader "Custom/FirstShader"
         [Toggle] _OpenSea("Open Sea Grid", Float) = 0
         _ShoalingStrength("Shoaling Strength", Range(0, 1)) = 0
         _PropagationStrength("Shallow Propagation", Range(0, 1)) = 0
+        _ShoreTransitionStrength("Shore Transition Strength", Range(0, 1)) = 0.75
         _SurfStrength("Surf Breaking", Range(0, 1)) = 1
         [HideInInspector] _WavePath("Coastal phase path", 2D) = "black" {}
         [HideInInspector] _ShelfDepth("Shelf depth", 2D) = "black" {}
@@ -164,6 +165,7 @@ Shader "Custom/FirstShader"
                 float _OpenSea;
                 float _ShoalingStrength;
                 float _PropagationStrength;
+                float _ShoreTransitionStrength;
                 float _SurfStrength;
                 float _ShelfSpan;
                 float _WindSpeed;
@@ -427,6 +429,7 @@ Shader "Custom/FirstShader"
                     abs(dot(viewDirWS, TransformObjectToWorldNormal(float3(0, 1, 0)))));
                 float opacity = 1;
                 float wetSand = SwashWetness(IN.positionOS);
+                float coastMask = CoastDepthMask(IN.positionOS);
                 if (IN.wash > 0)
                 {
                     float4 flow = _Swash.SampleLevel(sampler_Swash,WashUV(IN.positionOS),0);
@@ -437,6 +440,9 @@ Shader "Custom/FirstShader"
                     float lace = smoothstep(0.36,0.75,detail+0.26*flow.w);
                     float rim = (1-smoothstep(0.045,0.16,flow.x))*smoothstep(0.08,0.45,flow.z);
                     foam.z = lerp(foam.z,saturate((flow.w+0.40*rim)*(0.36+lace)*_ShoreFoamStrength),IN.wash);
+                    float activeWater = smoothstep(0.002,0.045,flow.x);
+                    float edgeCoverage = lerp(0.58,1.0,activeWater);
+                    opacity *= lerp(1.0,edgeCoverage,coastMask*_ShoreTransitionStrength);
                 }
                 if (_DebugView > 13.5) return half4(foam.zzz, 1);
                 if (_DebugView > 12.5) return half4(foam.yyy, 1);
@@ -493,6 +499,9 @@ Shader "Custom/FirstShader"
 
                 result.finalColor.rgb = lerp(result.finalColor.rgb,
                     result.finalColor.rgb * float3(0.72, 0.80, 0.84), 0.18 * wetSand);
+                result.finalColor.rgb = lerp(result.finalColor.rgb,
+                    result.finalColor.rgb * float3(0.92, 1.02, 1.04),
+                    coastMask * _ShoreTransitionStrength * 0.14);
                 return opacity * CompositeWaterFoam(result.finalColor, foam.z, _FoamTint.rgb,
                     lightColor, _AmbientColor.rgb, normalWS, lightDirWS);
              }
