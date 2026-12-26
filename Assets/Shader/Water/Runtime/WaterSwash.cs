@@ -108,6 +108,8 @@ namespace WaterRendering
                 block.SetTexture("_ShelfDepth", m.GetTexture("_ShelfDepth"));
                 block.SetFloat("_WetSandStrength", 1);
                 block.SetFloat("_SedimentStrength", 0.8f);
+                block.SetFloat("_SedimentNormalStrength", 1.0f);
+                block.SetFloat("_SandRippleStrength", 0.35f);
                 seabed.SetPropertyBlock(block);
             }
         }

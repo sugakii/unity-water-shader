@@ -68,7 +68,10 @@ void Advance(uint2 id : SV_DispatchThreadID)
     float previousSediment = _SedimentState.Load(int3(i,0));
     float shallow = 1-smoothstep(0.03,0.42,h);
     float moving = smoothstep(0.16,0.85,length(velocity));
-    float deposition = _Step * moving * shallow * smoothstep(-0.05,0.30,d) * 0.075;
+    float cellNoise = frac(sin(dot(float2(i),float2(12.9898,78.233))) * 43758.5453);
+    float streak = 0.78 + 0.22 * sin(0.11*i.x + 0.37*i.y + 1.7*cellNoise);
+    float deposition = _Step * moving * shallow * smoothstep(-0.05,0.30,d)
+        * (0.055 + 0.035*streak);
     _SedimentResult[i] = saturate(previousSediment * exp(-0.018*_Step) + deposition);
     _Result[i] = float4(h,velocity,foam*smoothstep(0.001,0.012,h));
 }

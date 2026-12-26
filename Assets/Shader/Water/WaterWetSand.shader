@@ -9,6 +9,8 @@ Shader "Custom/Water/WetSand"
         _DrySmoothness ("Dry Smoothness", Range(0,1)) = 0.04
         _WetSmoothness ("Wet Smoothness", Range(0,1)) = 0.35
         _SedimentStrength ("Sediment Strength", Range(0,1)) = 0.8
+        _SedimentNormalStrength ("Sediment Normal Strength", Range(0,2)) = 1
+        _SandRippleStrength ("Sand Ripple Strength", Range(0,1)) = 0.35
     }
     SubShader
     {
@@ -32,6 +34,7 @@ Shader "Custom/Water/WetSand"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST, _BaseColor, _WetColor;
                 float _WetSandStrength, _DrySmoothness, _WetSmoothness, _SedimentStrength;
+                float _SedimentNormalStrength, _SandRippleStrength;
             CBUFFER_END
 
             struct Attributes { float3 positionOS:POSITION; float3 normalOS:NORMAL; float2 uv:TEXCOORD0; };
@@ -50,6 +53,7 @@ Shader "Custom/Water/WetSand"
                 float2 swashUV=(i.positionWS.xz+float2(32,6))/float2(64,24);
                 float h=SAMPLE_TEXTURE2D_LOD(_Swash,sampler_Swash,swashUV,0).r;
                 float sediment=SAMPLE_TEXTURE2D_LOD(_Sediment,sampler_Sediment,swashUV,0).r*_SedimentStrength;
+                float sedimentMask=smoothstep(0.035,0.24,sediment);
                 float d=SAMPLE_TEXTURE2D_LOD(_ShelfDepth,sampler_ShelfDepth,i.positionWS.xz/64+0.5,0).r;
                 float shore=smoothstep(0.38,-0.08,d);
                 float wet=saturate(smoothstep(0.002,0.045,h)*shore*_WetSandStrength);
@@ -61,9 +65,20 @@ Shader "Custom/Water/WetSand"
                 float sedZ=SAMPLE_TEXTURE2D_LOD(_Sediment,sampler_Sediment,swashUV+float2(0,texel.y),0).r
                     - SAMPLE_TEXTURE2D_LOD(_Sediment,sampler_Sediment,swashUV-float2(0,texel.y),0).r;
                 float grain=frac(sin(dot(i.positionWS.xz,float2(12.9898,78.233)))*43758.5453);
-                float3 n=normalize(i.normalWS+float3(-sedX*3.0,0,-sedZ*3.0)
-                    + float3(grain-0.5,0,frac(grain*17.0)-0.5)*0.018*saturate(sediment*4));
-                albedo=lerp(albedo,albedo*float3(0.84,0.79,0.68),saturate(sediment));
+                float2 p=i.positionWS.xz;
+                float phaseA=dot(p,float2(1.65,0.72))*6.28318;
+                float phaseB=dot(p,float2(-0.58,1.92))*6.28318+1.7;
+                float2 rippleGrad=float2(
+                    0.55*cos(phaseA)*1.65 + 0.35*cos(phaseB)*-0.58,
+                    0.55*cos(phaseA)*0.72 + 0.35*cos(phaseB)*1.92);
+                float rippleWeight=_SandRippleStrength*(0.25+0.75*wet)
+                    * (0.35+0.65*sedimentMask);
+                float2 normalDelta=float2(sedX,sedZ)*_SedimentNormalStrength*4.0
+                    + rippleGrad*0.018*rippleWeight;
+                float3 n=normalize(i.normalWS+float3(-normalDelta.x,0,-normalDelta.y)
+                    + float3(grain-0.5,0,frac(grain*17.0)-0.5)*0.012*rippleWeight);
+                float depositTone=saturate(sedimentMask*(0.65+0.35*grain));
+                albedo=lerp(albedo,albedo*float3(0.84,0.79,0.68),depositTone);
                 Light light=GetMainLight();
                 float ndl=saturate(dot(n,light.direction));
                 float3 view=normalize(GetWorldSpaceViewDir(i.positionWS));
