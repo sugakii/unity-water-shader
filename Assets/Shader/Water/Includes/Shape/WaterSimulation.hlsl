@@ -11,6 +11,7 @@ float2 _GridDelta;
 float _OpenSea;
 float _ShoalingStrength, _ShelfSpan;
 float _PropagationStrength;
+float _SurfStrength;
 float _Seed, _WaveTime, _Step, _MinHeight;
 uint _Reset;
 
@@ -31,7 +32,7 @@ WaveResult GridSurface(float2 q, out CrestMotion motion, out WaterOrbit orbit)
     WaveResult wave = EvaluateMacroWaves(q, _WaveTime, p, variance, transport, motion);
     orbit = CalculateWaterOrbit(q, _Area, transport, _OpenSea);
     float2 shelf = ShapeShelfWave(q, orbit, variance, _OpenSea * _ShoalingStrength, _ShelfSpan,
-        wave, motion.velocity.y);
+        _SurfStrength * _PropagationStrength, wave, motion);
     motion.breaking = shelf.y;
     float2 slope = WaterSlopeToSurface(InverseWaterJacobian(orbit.jacobian), float2(wave.dhdx, wave.dhdz));
     wave.dhdx = slope.x;

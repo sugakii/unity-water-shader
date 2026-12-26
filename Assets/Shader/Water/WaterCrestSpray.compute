@@ -91,6 +91,8 @@ void DetectCrests(uint id : SV_DispatchThreadID)
     float alongSlope = abs(dot(normalWS.xz, current)) / max(length(current) * normalWS.y, 1e-5);
     float strength = CrestStrength(excess, motion);
     float burst = _OpenSea * LipStrength(excess, e.riseMemory, current, motion, orbit);
+    float surf = motion.surf * smoothstep(0.0, 0.09, excess) * smoothstep(0.035, 0.24, e.riseMemory);
+    burst = max(burst, surf);
     if (e.armed != 0 && e.cooldown <= 0.0 && strength > 0.0 && motion.convexity > 0.0 &&
         alongSlope < 0.095 + 0.08 * burst && rise >= -0.12 && rise <= 0.18 + 3.0 * excess && dot(current,current) > 1e-6)
     {
@@ -106,7 +108,8 @@ void DetectCrests(uint id : SV_DispatchThreadID)
         e.riseMemory = 0.0;
         e.armed = 0;
         e.cooldown = 0.85 + 0.22 * burst * MicroWaveRandom(eventKey, 84, _Seed);
-        e.forwardWS = normalize(current);
+        float2 shoreWS = mul((float3x3)_WaterToWorld, float3(motion.shoreward.x, 0, motion.shoreward.y)).xz;
+        e.forwardWS = normalize(current + surf * shoreWS);
         e.emitCount = (uint)round(lerp(3.0, float(_DropsPerCell), sqrt(strength)));
     }
     _Emitters[id] = e;
@@ -154,7 +157,8 @@ Drop LaunchDrop(Emitter e, uint id)
     float rise = max(0.0, HeightWS(motion.velocity.y));
     // A coherent leading edge inherits the incoming lift. Taper the edges
     // of each segment and keep the same height and speed limits per lane.
-    d.burst = e.burst * sqrt(strength * BreakingPotential(motion, orbit)) * (1.0 - 0.36 * edge * edge);
+    float potential = max(BreakingPotential(motion, orbit), motion.surf);
+    d.burst = e.burst * sqrt(strength * potential) * (1.0 - 0.36 * edge * edge);
     // Approach the cap smoothly. A hard clamp used to give entire rows of
     // neighbouring tips the same vertical launch speed.
     float inherited = e.lift / (0.65 + e.lift);
@@ -164,6 +168,10 @@ Drop LaunchDrop(Emitter e, uint id)
     float fan = side / float(e.emitCount) + 0.25 * jitter;
     float release = lerp(0.46, 0.96, MicroWaveRandom(key, 76, _Seed));
     release = lerp(release, 1.15 + 0.22 * shift, d.burst);
+    // Bias momentum forward without increasing either launch cap.
+    float spill = motion.surf * d.burst;
+    release += 0.42 * spill;
+    d.velocityWS.y *= 1.0 - 0.22 * spill;
     fan *= 1.0 - 0.59 * d.burst;
     d.velocityWS.xz = CurrentWS(motion) + limit * (release * e.forwardWS + fan * across);
     float size = MicroWaveRandom(key, 75, _Seed);

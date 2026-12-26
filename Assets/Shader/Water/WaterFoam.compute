@@ -116,6 +116,11 @@ void UpdateFoam(uint2 id : SV_DispatchThreadID)
         * (1.0 - smoothstep(0.16, 0.37, along));
     crest = max(crest, focus * front * (2.6 + motion.breaking));
     crest *= lerp(1.0, 0.6 + 0.85 * BreakingPotential(motion, orbit), _OpenSea);
+    // Carry the collapsing front into the longer-lived wash channel.
+    float surf = motion.surf * smoothstep(_MinHeight, _MinHeight + 0.075, h);
+    float face = smoothstep(-0.05, 0.18, -dot(slope, motion.shoreward));
+    shore = max(shore, surf * (0.45 + 1.6 * face));
+    flow += motion.shoreward * (1.15 * surf);
 
     float2 previous = 0.0;
     if (_Reset == 0)

@@ -26,6 +26,7 @@ Shader "Custom/FirstShader"
         [Toggle] _OpenSea("Open Sea Grid", Float) = 0
         _ShoalingStrength("Shoaling Strength", Range(0, 1)) = 0
         _PropagationStrength("Shallow Propagation", Range(0, 1)) = 0
+        _SurfStrength("Surf Breaking", Range(0, 1)) = 1
         [HideInInspector] _WavePath("Coastal phase path", 2D) = "black" {}
         [HideInInspector] _ShelfDepth("Shelf depth", 2D) = "black" {}
         [HideInInspector] _ShelfSpan("Shelf span", Float) = 0
@@ -161,6 +162,7 @@ Shader "Custom/FirstShader"
                 float _OpenSea;
                 float _ShoalingStrength;
                 float _PropagationStrength;
+                float _SurfStrength;
                 float _ShelfSpan;
                 float _WindSpeed;
                 float _SpectrumStrength;
@@ -228,12 +230,13 @@ Shader "Custom/FirstShader"
                 // 计算当前顶点的总高度和总坡度
                 float macroHeightVariance;
                 MacroWaveTransport transport;
-                WaveResult waves = EvaluateWaterWaves(
+                CrestMotion motion;
+                WaveResult waves = EvaluateMacroWaves(
                     positionOS.xz,
                     _Time.y,
                     macroParameters,
                     macroHeightVariance,
-                    transport
+                    transport, motion
                 );
 
                 float2 scaleXZ = float2(length(TransformObjectToWorldDir(float3(1,0,0), false)),
@@ -257,9 +260,8 @@ Shader "Custom/FirstShader"
                     transport.gradient *= fade;
                 }
                 WaterOrbit orbit = CalculateWaterOrbit(positionOS.xz, area, transport, _OpenSea);
-                float verticalVelocity = 0;
                 float2 shelf = ShapeShelfWave(positionOS.xz, orbit, macroHeightVariance,
-                    _OpenSea * _ShoalingStrength, _ShelfSpan, waves, verticalVelocity);
+                    _OpenSea * _ShoalingStrength, _ShelfSpan, _SurfStrength * _PropagationStrength, waves, motion);
                 positionOS.xz += orbit.displacement;
                 positionOS.y += waves.height;
 

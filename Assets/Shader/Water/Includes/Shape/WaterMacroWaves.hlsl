@@ -119,6 +119,7 @@ WaveResult EvaluateMacroWaves(
     transport.displacement *= transportScale;
     transport.gradient *= transportScale;
     transport.velocity *= transportScale;
+    crestMotion.incidentRise = float4(crestMotion.velocity.y, riseGradient, -GRAVITY * crestMotion.compression);
     if (parameters.openSea > 0.5)
         ShapeBreakingCrest(riseGradient, compressionDerivative, total, crestMotion);
     return total;
