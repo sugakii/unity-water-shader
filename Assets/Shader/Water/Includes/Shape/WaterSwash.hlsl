@@ -31,19 +31,11 @@ float ApplySwash(float2 p, float4 jacobian, inout WaveResult wave)
     return weight;
 }
 
-float SwashWetness(float2 p)
+// Weight follows the mesh blend; no coastal tint outside the swash domain.
+float CoastDepthMask(float2 p, float wash)
 {
-    if (_SwashValid < 0.5) return 0;
-    float2 uv = WashUV(p);
-    float4 s = _Swash.SampleLevel(sampler_Swash, uv, 0);
-    float depth = _ShelfDepth.SampleLevel(sampler_ShelfDepth, p / 64.0 + 0.5, 0).r;
-    return smoothstep(-0.35, 0.08, depth) * smoothstep(0.42, 0.08, s.r)
-        * saturate(s.a + 0.18 * smoothstep(0.02, 0.26, s.g));
-}
-
-float CoastDepthMask(float2 p)
-{
+    if (wash <= 0) return 0;
     float d = _ShelfDepth.SampleLevel(sampler_ShelfDepth, p / 64.0 + 0.5, 0).r;
-    return smoothstep(0.52, -0.08, d);
+    return wash * (1 - smoothstep(-0.08, 0.52, d));
 }
 #endif

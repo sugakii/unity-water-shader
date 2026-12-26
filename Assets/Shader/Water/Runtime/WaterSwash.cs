@@ -128,10 +128,7 @@ namespace WaterRendering
                 seabed.GetPropertyBlock(block);
                 block.SetTexture("_Swash", state);
                 block.SetTexture("_ShelfDepth", m.GetTexture("_ShelfDepth"));
-                block.SetFloat("_WetSandStrength", 1);
-                block.SetFloat("_SedimentStrength", 0.8f);
-                block.SetFloat("_SedimentNormalStrength", 1.0f);
-                block.SetFloat("_SandRippleStrength", 0.35f);
+                block.SetTexture("_Sediment", sediment);
                 block.SetTexture("_Wetness", wetness);
                 block.SetFloat("_WetnessValid", 1);
                 seabed.SetPropertyBlock(block);
@@ -160,7 +157,8 @@ namespace WaterRendering
                 if (seabed)
                 {
                     seabed.GetPropertyBlock(block);
-                    block.SetFloat("_WetSandStrength", 0);
+                    block.SetTexture("_Swash", Texture2D.blackTexture);
+                    block.SetTexture("_Sediment", Texture2D.blackTexture);
                     block.SetTexture("_Wetness", Texture2D.blackTexture);
                     block.SetFloat("_WetnessValid", 0);
                     seabed.SetPropertyBlock(block);

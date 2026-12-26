@@ -38,28 +38,32 @@ Shader "Custom/Water/WetSand"
                 float _WetSandStrength, _DrySmoothness, _WetSmoothness, _SedimentStrength;
                 float _SedimentNormalStrength, _SandRippleStrength;
                 float _DryingContrast;
+                float _WetnessValid;
             CBUFFER_END
 
             struct Attributes { float3 positionOS:POSITION; float3 normalOS:NORMAL; float2 uv:TEXCOORD0; };
-            struct Varyings { float4 positionCS:SV_POSITION; float3 positionWS:TEXCOORD0; float3 normalWS:TEXCOORD1; float2 uv:TEXCOORD2; };
+            struct Varyings { float4 positionCS:SV_POSITION; float3 positionWS:TEXCOORD0; float3 normalWS:TEXCOORD1; float2 uv:TEXCOORD2; float3 localFog:TEXCOORD3; };
             Varyings Vert(Attributes i)
             {
                 Varyings o;
                 o.positionWS=TransformObjectToWorld(i.positionOS);
                 o.positionCS=TransformWorldToHClip(o.positionWS);
                 o.normalWS=TransformObjectToWorldNormal(i.normalOS);
+                o.localFog=float3(i.positionOS.xz,ComputeFogFactor(o.positionCS.z));
                 o.uv=TRANSFORM_TEX(i.uv,_BaseMap);
                 return o;
             }
             half4 Frag(Varyings i):SV_Target
             {
-                float2 swashUV=(i.positionWS.xz+float2(32,6))/float2(64,24);
+                float2 swashUV=(i.localFog.xy+float2(32,6))/float2(64,24);
+                float2 margin=min(swashUV,1-swashUV)*float2(64,24);
+                float valid=_WetnessValid*smoothstep(0,3,min(margin.x,margin.y));
                 float h=SAMPLE_TEXTURE2D_LOD(_Swash,sampler_Swash,swashUV,0).r;
-                float sediment=SAMPLE_TEXTURE2D_LOD(_Sediment,sampler_Sediment,swashUV,0).r*_SedimentStrength;
+                float sediment=SAMPLE_TEXTURE2D_LOD(_Sediment,sampler_Sediment,swashUV,0).r*_SedimentStrength*valid;
                 float sedimentMask=smoothstep(0.035,0.24,sediment);
                 float wetMemory=SAMPLE_TEXTURE2D_LOD(_Wetness,sampler_Wetness,swashUV,0).r;
-                float d=SAMPLE_TEXTURE2D_LOD(_ShelfDepth,sampler_ShelfDepth,i.positionWS.xz/64+0.5,0).r;
-                float shore=smoothstep(0.38,-0.08,d);
+                float d=SAMPLE_TEXTURE2D_LOD(_ShelfDepth,sampler_ShelfDepth,i.localFog.xy/64+0.5,0).r;
+                float shore=valid*(1-smoothstep(-0.08,0.38,d));
                 float activeWet=saturate(smoothstep(0.002,0.045,h)*shore);
                 float wetMemoryRange=saturate(wetMemory*shore);
                 float wet=saturate(max(activeWet,wetMemoryRange)*_WetSandStrength);
@@ -80,24 +84,28 @@ Shader "Custom/Water/WetSand"
                     0.55*cos(phaseA)*0.72 + 0.35*cos(phaseB)*1.92);
                 float rippleWeight=_SandRippleStrength*(0.25+0.75*wet)
                     * (0.35+0.65*sedimentMask);
-                float2 normalDelta=float2(sedX,sedZ)*_SedimentNormalStrength*4.0
+                float2 normalDelta=float2(sedX,sedZ)*_SedimentNormalStrength*4.0*valid*_SedimentStrength
                     + rippleGrad*0.018*rippleWeight;
                 float3 n=normalize(i.normalWS+float3(-normalDelta.x,0,-normalDelta.y)
                     + float3(grain-0.5,0,frac(grain*17.0)-0.5)*0.012*rippleWeight);
                 float depositTone=saturate(sedimentMask*(0.65+0.35*grain)*(1-0.25*drying));
                 albedo=lerp(albedo,albedo*float3(0.84,0.79,0.68),depositTone);
-                Light light=GetMainLight();
+                Light light=GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                light.color *= light.shadowAttenuation;
                 float ndl=saturate(dot(n,light.direction));
                 float3 view=normalize(GetWorldSpaceViewDir(i.positionWS));
                 float3 halfDir=normalize(light.direction+view);
-                float spec=pow(saturate(dot(n,halfDir)),lerp(18,64,wet))*lerp(.02,.16,wet)
+                float spec=pow(saturate(dot(n,halfDir)),exp2(4+7*lerp(_DrySmoothness,_WetSmoothness,wet)))*lerp(.02,.16,wet)
                     + sediment*0.025*pow(saturate(dot(n,halfDir)),32);
                 spec *= lerp(0.72,1.0,wet);
                 float3 color=albedo*(0.28+light.color*ndl*0.72)+light.color*spec;
-                color=MixFog(color,ComputeFogFactor(i.positionCS.z));
+                color=MixFog(color,i.localFog.z);
                 return half4(color,1);
             }
             ENDHLSL
         }
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
+        UsePass "Universal Render Pipeline/Lit/DepthNormals"
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
     }
 }

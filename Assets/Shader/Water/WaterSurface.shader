@@ -428,8 +428,7 @@ Shader "Custom/FirstShader"
                     float2(_CrestFoamStrength, _ShoreFoamStrength), _FoamDetailSize, _Time.y, _OpenSea,
                     abs(dot(viewDirWS, TransformObjectToWorldNormal(float3(0, 1, 0)))));
                 float opacity = 1;
-                float wetSand = SwashWetness(IN.positionOS);
-                float coastMask = CoastDepthMask(IN.positionOS);
+                float coastMask = CoastDepthMask(IN.positionOS, IN.wash);
                 if (IN.wash > 0)
                 {
                     float4 flow = _Swash.SampleLevel(sampler_Swash,WashUV(IN.positionOS),0);
@@ -497,11 +496,6 @@ Shader "Custom/FirstShader"
                     return half4(normalWS * 0.5 + 0.5, 1);
                 }
 
-                result.finalColor.rgb = lerp(result.finalColor.rgb,
-                    result.finalColor.rgb * float3(0.72, 0.80, 0.84), 0.18 * wetSand);
-                result.finalColor.rgb = lerp(result.finalColor.rgb,
-                    result.finalColor.rgb * float3(0.92, 1.02, 1.04),
-                    coastMask * _ShoreTransitionStrength * 0.14);
                 return opacity * CompositeWaterFoam(result.finalColor, foam.z, _FoamTint.rgb,
                     lightColor, _AmbientColor.rgb, normalWS, lightDirWS);
              }
