@@ -11,6 +11,7 @@ Shader "Custom/Water/WetSand"
         _SedimentStrength ("Sediment Strength", Range(0,1)) = 0.8
         _SedimentNormalStrength ("Sediment Normal Strength", Range(0,2)) = 1
         _SandRippleStrength ("Sand Ripple Strength", Range(0,1)) = 0.35
+        _DryingContrast ("Drying Contrast", Range(0,1)) = 0.65
     }
     SubShader
     {
@@ -31,10 +32,12 @@ Shader "Custom/Water/WetSand"
             TEXTURE2D(_Swash); SAMPLER(sampler_Swash);
             TEXTURE2D(_ShelfDepth); SAMPLER(sampler_ShelfDepth);
             TEXTURE2D(_Sediment); SAMPLER(sampler_Sediment);
+            TEXTURE2D(_Wetness); SAMPLER(sampler_Wetness);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST, _BaseColor, _WetColor;
                 float _WetSandStrength, _DrySmoothness, _WetSmoothness, _SedimentStrength;
                 float _SedimentNormalStrength, _SandRippleStrength;
+                float _DryingContrast;
             CBUFFER_END
 
             struct Attributes { float3 positionOS:POSITION; float3 normalOS:NORMAL; float2 uv:TEXCOORD0; };
@@ -54,9 +57,13 @@ Shader "Custom/Water/WetSand"
                 float h=SAMPLE_TEXTURE2D_LOD(_Swash,sampler_Swash,swashUV,0).r;
                 float sediment=SAMPLE_TEXTURE2D_LOD(_Sediment,sampler_Sediment,swashUV,0).r*_SedimentStrength;
                 float sedimentMask=smoothstep(0.035,0.24,sediment);
+                float wetMemory=SAMPLE_TEXTURE2D_LOD(_Wetness,sampler_Wetness,swashUV,0).r;
                 float d=SAMPLE_TEXTURE2D_LOD(_ShelfDepth,sampler_ShelfDepth,i.positionWS.xz/64+0.5,0).r;
                 float shore=smoothstep(0.38,-0.08,d);
-                float wet=saturate(smoothstep(0.002,0.045,h)*shore*_WetSandStrength);
+                float activeWet=saturate(smoothstep(0.002,0.045,h)*shore);
+                float wetMemoryRange=saturate(wetMemory*shore);
+                float wet=saturate(max(activeWet,wetMemoryRange)*_WetSandStrength);
+                float drying=saturate((1-wetMemoryRange)*_DryingContrast);
                 float3 albedo=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb*_BaseColor.rgb;
                 albedo=lerp(albedo,albedo*_WetColor.rgb,wet);
                 float2 texel=float2(1.0/256.0,1.0/96.0);
@@ -77,7 +84,7 @@ Shader "Custom/Water/WetSand"
                     + rippleGrad*0.018*rippleWeight;
                 float3 n=normalize(i.normalWS+float3(-normalDelta.x,0,-normalDelta.y)
                     + float3(grain-0.5,0,frac(grain*17.0)-0.5)*0.012*rippleWeight);
-                float depositTone=saturate(sedimentMask*(0.65+0.35*grain));
+                float depositTone=saturate(sedimentMask*(0.65+0.35*grain)*(1-0.25*drying));
                 albedo=lerp(albedo,albedo*float3(0.84,0.79,0.68),depositTone);
                 Light light=GetMainLight();
                 float ndl=saturate(dot(n,light.direction));
@@ -85,6 +92,7 @@ Shader "Custom/Water/WetSand"
                 float3 halfDir=normalize(light.direction+view);
                 float spec=pow(saturate(dot(n,halfDir)),lerp(18,64,wet))*lerp(.02,.16,wet)
                     + sediment*0.025*pow(saturate(dot(n,halfDir)),32);
+                spec *= lerp(0.72,1.0,wet);
                 float3 color=albedo*(0.28+light.color*ndl*0.72)+light.color*spec;
                 color=MixFog(color,ComputeFogFactor(i.positionCS.z));
                 return half4(color,1);

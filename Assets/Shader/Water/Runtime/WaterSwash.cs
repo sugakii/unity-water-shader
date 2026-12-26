@@ -9,9 +9,11 @@ namespace WaterRendering
         public ComputeShader solver;
         public RenderTexture Field => state;
         public RenderTexture SedimentField => sediment;
+        public RenderTexture WetnessField => wetness;
         const float Step = 1f / 72f;
         RenderTexture state, next;
         RenderTexture sediment, sedimentNext;
+        RenderTexture wetness, wetnessNext;
         MeshRenderer surface;
         MeshRenderer seabed;
         MaterialPropertyBlock block;
@@ -51,6 +53,18 @@ namespace WaterRendering
             return rt;
         }
 
+        static RenderTexture AllocateWetness()
+        {
+            var rt = new RenderTexture(256,96,0,RenderTextureFormat.RFloat)
+            {
+                name = "Shore wetness", enableRandomWrite = true,
+                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            rt.Create();
+            return rt;
+        }
+
         void Tick(ScriptableRenderContext context, Camera camera)
         {
             if (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView) return;
@@ -64,7 +78,8 @@ namespace WaterRendering
             }
             float now = Application.isPlaying ? Time.time : Time.realtimeSinceStartup;
             if (!state || !state.IsCreated() || !next.IsCreated() ||
-                !sediment || !sediment.IsCreated() || !sedimentNext.IsCreated())
+                !sediment || !sediment.IsCreated() || !sedimentNext.IsCreated() ||
+                !wetness || !wetness.IsCreated() || !wetnessNext.IsCreated())
             {
                 Release();
                 kernel = solver.FindKernel("Advance");
@@ -72,6 +87,8 @@ namespace WaterRendering
                 next = Allocate();
                 sediment = AllocateSediment();
                 sedimentNext = AllocateSediment();
+                wetness = AllocateWetness();
+                wetnessNext = AllocateWetness();
             }
             // One physical history shared by all cameras. Never enlarge the CFL step.
             bool reset = clock < 0 || now < clock || now-clock > 0.6f;
@@ -91,15 +108,20 @@ namespace WaterRendering
                 solver.SetTexture(kernel,"_Result",next);
                 solver.SetTexture(kernel,"_SedimentState",sediment);
                 solver.SetTexture(kernel,"_SedimentResult",sedimentNext);
+                solver.SetTexture(kernel,"_WetnessState",wetness);
+                solver.SetTexture(kernel,"_WetnessResult",wetnessNext);
                 solver.Dispatch(kernel,32,12,1);
                 (state,next) = (next,state);
                 (sediment,sedimentNext) = (sedimentNext,sediment);
+                (wetness,wetnessNext) = (wetnessNext,wetness);
             }
             surface.GetPropertyBlock(block);
             block.SetTexture("_Swash",state);
             block.SetFloat("_SwashValid",1);
             block.SetTexture("_Sediment",sediment);
             block.SetFloat("_SedimentValid",1);
+            block.SetTexture("_Wetness",wetness);
+            block.SetFloat("_WetnessValid",1);
             surface.SetPropertyBlock(block);
             if (seabed)
             {
@@ -110,6 +132,8 @@ namespace WaterRendering
                 block.SetFloat("_SedimentStrength", 0.8f);
                 block.SetFloat("_SedimentNormalStrength", 1.0f);
                 block.SetFloat("_SandRippleStrength", 0.35f);
+                block.SetTexture("_Wetness", wetness);
+                block.SetFloat("_WetnessValid", 1);
                 seabed.SetPropertyBlock(block);
             }
         }
@@ -130,11 +154,15 @@ namespace WaterRendering
                 block.SetTexture("_Swash",Texture2D.blackTexture);
                 block.SetTexture("_Sediment",Texture2D.blackTexture);
                 block.SetFloat("_SedimentValid",0);
+                block.SetTexture("_Wetness",Texture2D.blackTexture);
+                block.SetFloat("_WetnessValid",0);
                 surface.SetPropertyBlock(block);
                 if (seabed)
                 {
                     seabed.GetPropertyBlock(block);
                     block.SetFloat("_WetSandStrength", 0);
+                    block.SetTexture("_Wetness", Texture2D.blackTexture);
+                    block.SetFloat("_WetnessValid", 0);
                     seabed.SetPropertyBlock(block);
                 }
             }
@@ -142,7 +170,9 @@ namespace WaterRendering
             Free(next);
             Free(sediment);
             Free(sedimentNext);
-            state = next = sediment = sedimentNext = null;
+            Free(wetness);
+            Free(wetnessNext);
+            state = next = sediment = sedimentNext = wetness = wetnessNext = null;
             clock = -1;
         }
 

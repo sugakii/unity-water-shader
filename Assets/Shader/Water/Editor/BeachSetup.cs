@@ -56,7 +56,7 @@ namespace WaterRendering.Editor
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("Could not save beach.");
             if (camera && SceneView.lastActiveSceneView)
-                SceneView.lastActiveSceneView.LookAtDirect(camera.transform.position + 10f * camera.transform.forward,
+                SceneView.lastActiveSceneView.LookAt(camera.transform.position + 10f * camera.transform.forward,
                     camera.transform.rotation, 5f);
             Debug.Log("Beach ready: " + path);
         }

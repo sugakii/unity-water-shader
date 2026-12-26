@@ -8,6 +8,9 @@ SamplerState sampler_State;
 RWTexture2D<float4> _Result;
 Texture2D<float> _SedimentState;
 RWTexture2D<float> _SedimentResult;
+Texture2D<float> _WetnessState;
+SamplerState sampler_WetnessState;
+RWTexture2D<float> _WetnessResult;
 
 float Depth(int2 i) { return _ShelfDepth.Load(int3(i + int2(0,104),0)).r; }
 
@@ -36,6 +39,7 @@ void Advance(uint2 id : SV_DispatchThreadID)
     {
         _Result[i] = float4(max(d,0),0,0,0);
         _SedimentResult[i] = 0;
+        _WetnessResult[i] = 0;
         return;
     }
     float4 a = _State.Load(int3(i,0));
@@ -73,5 +77,19 @@ void Advance(uint2 id : SV_DispatchThreadID)
     float deposition = _Step * moving * shallow * smoothstep(-0.05,0.30,d)
         * (0.055 + 0.035*streak);
     _SedimentResult[i] = saturate(previousSediment * exp(-0.018*_Step) + deposition);
+    float2 wetUV=(float2(i)+0.5)/float2(256,96);
+    float previousWet=_WetnessState.SampleLevel(sampler_WetnessState,
+        wetUV-velocity*_Step/float2(64,24),0);
+    float wetL=_WetnessState.Load(int3(clamp(i+int2(-1,0),int2(0,0),int2(255,95)),0));
+    float wetR=_WetnessState.Load(int3(clamp(i+int2(1,0),int2(0,0),int2(255,95)),0));
+    float wetD=_WetnessState.Load(int3(clamp(i+int2(0,-1),int2(0,0),int2(255,95)),0));
+    float wetU=_WetnessState.Load(int3(clamp(i+int2(0,1),int2(0,0),int2(255,95)),0));
+    float laplacian=wetL+wetR+wetD+wetU-4*previousWet;
+    float shoreMask=smoothstep(-0.30,0.08,d);
+    float waterSource=smoothstep(0.003,0.035,h)*shoreMask;
+    float exposed=saturate(1-waterSource);
+    float wetDiffusion=0.045*laplacian;
+    float wetDrying=_Step*(0.055+0.18*exposed)*previousWet;
+    _WetnessResult[i]=saturate(previousWet+wetDiffusion+_Step*1.8*waterSource-wetDrying);
     _Result[i] = float4(h,velocity,foam*smoothstep(0.001,0.012,h));
 }
