@@ -19,6 +19,12 @@ float2 ShapeShelfWave(float2 q, WaterOrbit orbit, float variance, float strength
     float u = saturate((3.5 - d) / 2.2);
     float shoal = strength * u*u*(3.0 - 2.0*u);
     float ds = -strength * 6.0*u*(1.0-u) / 2.2;
+    // Blend back to the incident surface at the dry boundary. A hard cutoff
+    // at zero depth otherwise creates a narrow ridge on emergent beaches.
+    float wet = saturate(d / 0.65);
+    float weight = wet * wet * (3.0 - 2.0 * wet);
+    ds = ds * weight + shoal * (6.0 / 0.65) * wet * (1.0 - wet);
+    shoal *= weight;
 
     // The even term sharpens crests and broadens troughs. Remove its estimated
     // mean and bound its gain for unusually large spectrum amplitudes.
