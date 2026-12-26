@@ -21,7 +21,16 @@ namespace WaterRendering.Editor
             var path = AssetDatabase.GenerateUniqueAssetPath("Assets/Scenes/BeachSwash.unity");
             if (!EditorSceneManager.SaveScene(scene,path,true)) throw new System.IO.IOException(path);
             scene = EditorSceneManager.OpenScene(path);
-            GameObject.Find("Water Surface").AddComponent<WaterSwash>().solver = solver;
+            var waterObject = GameObject.Find("Water Surface");
+            waterObject.AddComponent<WaterSwash>().solver = solver;
+            var floor = GameObject.Find("Seabed");
+            var wetShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shader/Water/WaterWetSand.shader");
+            if (!floor || !wetShader) throw new System.InvalidOperationException("Missing seabed or wet sand shader.");
+            var floorRenderer = floor.GetComponent<MeshRenderer>();
+            var wetMaterial = new Material(floorRenderer.sharedMaterial) { shader = wetShader, name = "Wet Sand" };
+            string matPath = AssetDatabase.GenerateUniqueAssetPath("Assets/BeachAssets/WetSand.mat");
+            AssetDatabase.CreateAsset(wetMaterial, matPath);
+            floorRenderer.sharedMaterial = wetMaterial;
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new System.IO.IOException(path);
         }

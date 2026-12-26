@@ -11,6 +11,7 @@ namespace WaterRendering
         const float Step = 1f / 72f;
         RenderTexture state, next;
         MeshRenderer surface;
+        MeshRenderer seabed;
         MaterialPropertyBlock block;
         float clock = -1;
         int kernel;
@@ -18,6 +19,8 @@ namespace WaterRendering
         void OnEnable()
         {
             surface = GetComponent<MeshRenderer>();
+            var floor = GameObject.Find("Seabed");
+            seabed = floor ? floor.GetComponent<MeshRenderer>() : null;
             block = new MaterialPropertyBlock();
             RenderPipelineManager.beginCameraRendering += Tick;
         }
@@ -76,6 +79,14 @@ namespace WaterRendering
             block.SetTexture("_Swash",state);
             block.SetFloat("_SwashValid",1);
             surface.SetPropertyBlock(block);
+            if (seabed)
+            {
+                seabed.GetPropertyBlock(block);
+                block.SetTexture("_Swash", state);
+                block.SetTexture("_ShelfDepth", m.GetTexture("_ShelfDepth"));
+                block.SetFloat("_WetSandStrength", 1);
+                seabed.SetPropertyBlock(block);
+            }
         }
 
         static void Free(RenderTexture rt)
@@ -93,6 +104,12 @@ namespace WaterRendering
                 block.SetFloat("_SwashValid",0);
                 block.SetTexture("_Swash",Texture2D.blackTexture);
                 surface.SetPropertyBlock(block);
+                if (seabed)
+                {
+                    seabed.GetPropertyBlock(block);
+                    block.SetFloat("_WetSandStrength", 0);
+                    seabed.SetPropertyBlock(block);
+                }
             }
             Free(state);
             Free(next);
