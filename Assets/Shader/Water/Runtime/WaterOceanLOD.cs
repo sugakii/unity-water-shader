@@ -11,11 +11,12 @@ namespace WaterRendering
         MeshRenderer surface;
         Mesh original;
         readonly Mesh[] grids = new Mesh[3];
-        readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
+        MaterialPropertyBlock block;
         int level;
 
         void OnEnable()
         {
+            block = new MaterialPropertyBlock();
             filter = GetComponent<MeshFilter>();
             surface = GetComponent<MeshRenderer>();
             original = filter.sharedMesh;
@@ -89,7 +90,12 @@ namespace WaterRendering
             surface.GetPropertyBlock(block);
             block.SetVector("_OceanGrid",Vector4.zero);
             surface.SetPropertyBlock(block);
-            foreach (var m in grids) if (m) Destroy(m);
+            foreach (var m in grids)
+            {
+                if (!m) continue;
+                if (Application.isPlaying) Destroy(m);
+                else DestroyImmediate(m);
+            }
         }
     }
 }
