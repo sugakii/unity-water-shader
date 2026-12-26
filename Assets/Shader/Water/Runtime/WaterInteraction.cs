@@ -9,7 +9,7 @@ namespace WaterRendering
         public Collider[] sources = System.Array.Empty<Collider>();
         const int Capacity = 12;
         readonly Vector4[] pulses = new Vector4[Capacity];
-        readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
+        MaterialPropertyBlock block;
         MeshRenderer surface;
         Vector3[] last;
         bool[] touching;
@@ -18,6 +18,7 @@ namespace WaterRendering
 
         void OnEnable()
         {
+            block = new MaterialPropertyBlock();
             surface = GetComponent<MeshRenderer>();
             count = 0;
             ResetSources();
@@ -69,7 +70,7 @@ namespace WaterRendering
         void Publish()
         {
             surface.GetPropertyBlock(block);
-            block.SetInt("_ContactCount",count);
+            block.SetFloat("_ContactCount",count);
             if (count > 0) block.SetVectorArray("_Contacts",pulses);
             surface.SetPropertyBlock(block);
             published = count > 0;

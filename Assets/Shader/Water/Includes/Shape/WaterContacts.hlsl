@@ -1,12 +1,12 @@
 #ifndef WATER_CONTACTS_INCLUDED
 #define WATER_CONTACTS_INCLUDED
 float4 _Contacts[12];
-int _ContactCount;
+float _ContactCount;
 float2 ContactSlope(float2 p, float time)
 {
     float2 slope = 0;
     float filter = 1-smoothstep(0.06,0.18,length(fwidth(p)));
-    [loop] for (int i=0;i<_ContactCount;i++)
+    [loop] for (int i=0;i<(int)_ContactCount;i++)
     {
         float4 pulse = _Contacts[i];
         float t = time-pulse.z;
