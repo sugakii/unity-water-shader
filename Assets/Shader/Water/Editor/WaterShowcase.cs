@@ -18,6 +18,9 @@ namespace WaterRendering.Editor
             string path = AssetDatabase.GenerateUniqueAssetPath("Assets/Scenes/OceanShowcase.unity");
             if (!EditorSceneManager.SaveScene(scene,path,true)) throw new System.IO.IOException(path);
             scene = EditorSceneManager.OpenScene(path);
+            var sun = RenderSettings.sun;
+            if (sun && sun.gameObject.scene == scene && sun.type == LightType.Directional)
+                sun.transform.rotation = Quaternion.Euler(22f, 26f, 0f);
             water = GameObject.Find("Water Surface");
             if (!water.GetComponent<WaterOceanLOD>()) water.AddComponent<WaterOceanLOD>();
             if (!water.GetComponent<WaterInteraction>()) water.AddComponent<WaterInteraction>();

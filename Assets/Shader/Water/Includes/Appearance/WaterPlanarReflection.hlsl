@@ -10,7 +10,7 @@ float _WaterPlanarMaxMip;
 
 // 只对相机采集的平面倒影求值。无有效采集结果时沿用环境贴图。
 half3 EvaluateWaterPlanarReflection(
-    half3 fallback, float3 positionWS, float3 normalWS,
+    half3 fallback, float3 positionWS, float3 normalWS, float3 viewDirWS, float3 reflectDirWS,
     float roughness, float occlusion, float strength, float distortion)
 {
     if (_WaterPlanarValid < 0.5 || strength <= 0.0) return fallback;
@@ -34,6 +34,14 @@ half3 EvaluateWaterPlanarReflection(
     uv += offset;
     float2 border = min(uv, 1.0 - uv);
     float weight = saturate(min(border.x, border.y) / 0.04) * saturate(strength);
+    // The planar capture is accurate for flat water. Trust the probe more as
+    // the wave's reflection ray diverges from the flat mirror by 3 to 25 degrees.
+    float3 mirrorRay = reflect(-viewDirWS, planeNormal);
+    float agreement = smoothstep(0.9063, 0.9986, dot(mirrorRay, reflectDirWS));
+    // A ray below the horizon can hit a neighbouring wave instead of the sky.
+    // Reduce the contribution of the probe's ground hemisphere in that case.
+    float skyWeight = smoothstep(-0.20, 0.04, dot(reflectDirWS, planeNormal));
+    weight *= lerp(1.0, agreement, lerp(0.38, 0.82, skyWeight));
     float r = saturate(roughness);
     float mip = r * (1.7 - 0.7 * r) * max(_WaterPlanarMaxMip, 0.0);
     half3 planar = SAMPLE_TEXTURE2D_LOD(_WaterPlanarTexture,

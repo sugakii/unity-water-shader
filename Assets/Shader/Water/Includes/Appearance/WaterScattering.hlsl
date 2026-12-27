@@ -9,7 +9,11 @@ half3 WaterCrestLight(float h, float variance, float wash, float3 N, float3 V,
     float grazing = 1-saturate(dot(N,V));
     float path = lerp(2.8,0.42,crest);
     float3 through = exp(-path*float3(1.7,0.55,0.4));
-    return strength*tint*sun*through*crest*(1-wash)*smoothstep(0,0.24,L.y)
-        * (0.12 + 2.4*forward)*(0.45+grazing);
+    // Keep the artist tint, but bias the transmitted light toward blue water
+    // and compress bright backlit crests without clipping individual channels.
+    float3 radiance = strength*tint*sun*through*float3(1.0,0.58,1.0)
+        * crest*(1-wash)*smoothstep(0,0.24,L.y)*(0.10+1.55*forward)*(0.45+grazing);
+    float peak = max(radiance.r,max(radiance.g,radiance.b));
+    return radiance / (1 + 2.5*peak);
 }
 #endif

@@ -30,7 +30,7 @@ half3 CalculateWaterEnvironment(
         screenUV
     );
 
-    return EvaluateWaterPlanarReflection(environmentColor, positionWS, normalWS,
+    return EvaluateWaterPlanarReflection(environmentColor, positionWS, normalWS, viewDirWS, reflectDirWS,
         environmentPerceptualRoughness, environmentOcclusion, planarStrength, planarDistortion);
 }
 
