@@ -68,8 +68,12 @@ WaterRefractionResult EvaluateWaterRefraction(
     float3 backgroundWS = ComputeWorldSpacePosition(result.uv, chosenDepth, UNITY_MATRIX_I_VP);
     bool valid = WaterHasSceneDepth(accepted ? candidateRawDepth : baseRawDepth);
     result.receiverWS = valid ? backgroundWS : positionWS;
-    result.opticalDepth = !valid ? 100.0 :
-        (baseGap > margin ? min(length(backgroundWS - positionWS), 100.0) : 0.0);
+    // An invalid depth sample means that the opaque receiver is unavailable.
+    // It must not be treated as a very deep water column, otherwise absorption
+    // turns the missing-depth region into an artificial black patch.
+    result.opticalDepth = valid && baseGap > margin
+        ? min(length(backgroundWS - positionWS), 100.0)
+        : 0.0;
     return result;
 }
 
